@@ -2512,13 +2512,14 @@
     }
   }
 
+  // Declared before load(): a first run with no saved data builds default ids.
+  let uidSeq = 0;
   let data = load();
   let editingId = null;
 
   const el = id => document.getElementById(id);
 
   // Unique id: time + a counter (never repeats within a session) + random part.
-  let uidSeq = 0;
   function uid(){
     uidSeq = (uidSeq + 1) % 100000;
     return 'e' + Date.now() + uidSeq.toString(36) + Math.floor(Math.random()*1296).toString(36);
