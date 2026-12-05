@@ -554,6 +554,9 @@
   #paymentCard{position:relative;}
   #entriesCard, #entriesList{overflow-anchor:none;}
   .stats + .stats{margin-top:12px;}
+  .inv-unit{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:92px;flex:0 0 92px;}
+  .inv-unit .seg-btn{padding:9px 4px;}
+  .inv-row-edit{background:var(--green-tint);}
   .inline-notice{background:var(--green-pale);border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-top:12px;font-size:0.82rem;color:var(--text);cursor:pointer;text-align:center;}
   .rate-disclaimer{background:var(--green-pale);border-radius:10px;padding:9px 12px;font-size:0.78rem;margin:10px 0 2px;color:var(--text);}
   .rate-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;}
@@ -1890,12 +1893,24 @@
     <input type="text" id="invTitle" placeholder="e.g. Final trim weights">
     <label for="invDate" style="margin-top:10px;">Date</label>
     <input type="date" id="invDate">
+    <label style="margin-top:10px;">Type</label>
+    <div class="segmented" id="invKindSeg" style="margin-top:0;">
+      <button type="button" class="seg-btn active" data-kind="weight">Weight</button>
+      <button type="button" class="seg-btn" data-kind="count">Count</button>
+    </div>
     <div style="margin-top:12px;font-weight:700;">Strains</div>
     <div id="invDraftRows"></div>
-    <div class="add-inline" style="margin-top:8px;">
-      <select id="invStrain"></select>
-      <input type="number" id="invGrams" min="0" step="any" inputmode="decimal" placeholder="Pounds" style="flex:0 0 90px;">
-      <button type="button" class="btn btn-secondary btn-small" id="invAddRow">Add</button>
+    <div style="margin-top:8px;">
+      <select id="invStrain" style="width:100%;"></select>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+        <input type="number" id="invGrams" min="0" step="any" inputmode="decimal" placeholder="Pounds" style="flex:1;min-width:0;">
+        <div class="segmented inv-unit" id="invUnitSeg" style="margin-top:0;">
+          <button type="button" class="seg-btn active" data-unit="lb">lb</button>
+          <button type="button" class="seg-btn" data-unit="g">g</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-small" id="invAddRow">Add</button>
+        <button type="button" class="btn btn-ghost btn-small" id="invRowCancel" style="display:none;">Cancel</button>
+      </div>
     </div>
     <div style="display:flex;gap:8px;margin-top:14px;">
       <button type="button" class="btn btn-ghost" id="invCancel" style="flex:1;">Cancel</button>
@@ -2031,7 +2046,7 @@
 
         <details class="help-topic"><summary>1. Getting started</summary><div class="help-body"><p>Trim Tracker records your work, tracks what you are owed, and produces reports. Data stays on this device. Use the tabs along the bottom: Home (add entries), Payments, Reports, Harvests, and Settings.</p></div></details>
         <details class="help-topic"><summary>2. Adding entries</summary><div class="help-body"><p>On Home, Add Entry records each job by weight (grams), hours, or expense. Each entry goes to the active harvest (★); choosing another asks first and makes it active. Hours are rounded up to the next 0.01 hour, including timer results. Pick "+ Add Job Type" in the Job type list to create one on the spot.</p><p>Past Entries on Home lists the last 7 work days of the active harvest; Show more lists every entry in that harvest. Edit or delete an entry from there.</p><p><strong>B-Buds</strong> (beside the strain) counts a weight separately from the strain's normal weight. Reports list normal weights and B-Buds separately, each with a total, then a combined total. <strong>Room</strong> records where the work was done.</p><p>Turn either off in the ⋮ menu on Add Entry. This only hides it on the form; nothing already recorded is changed or deleted.</p></div></details>
-        <details class="help-topic"><summary>3. Harvests</summary><div class="help-body"><p>A harvest groups related entries; one is active at a time. The Harvests tab shows each as a card with notes, strain inventories (entered in pounds, shown in pounds and grams), entries, and reports.</p><p>Marking a harvest complete is only a label; you can still edit it. Deleting a harvest moves its entries, notes, and inventories to a harvest you choose.</p></div></details>
+        <details class="help-topic"><summary>3. Harvests</summary><div class="help-body"><p>A harvest groups related entries; one is active at a time. The Harvests tab shows each as a card with notes, strain inventories, entries, and reports.</p><p>An inventory is either by Weight (type pounds or grams with the lb | g switch; shown in both) or a plain Count with no conversion. Tap any line while creating or editing an inventory to change it without deleting it.</p><p>Marking a harvest complete is only a label; you can still edit it. Deleting a harvest moves its entries, notes, and inventories to a harvest you choose.</p></div></details>
         <details class="help-topic"><summary>4. Payments</summary><div class="help-body"><p>Outstanding Balance shows what you're owed (weight, hours, and dollars) and what you earned today or on any day you pick. Payments is where you set your Pay Rates and log a payment, which is applied to your unpaid work oldest first, regardless of job type.</p><p>Tap the pounds figure on Outstanding Balance to switch between pounds and grams. Until rates are set, dollar figures read "No rates yet".</p><p>Pay Rates are set in one place, including an optional separate B-Buds rate and separate hourly rates per job. Changing them never changes payments you already logged.</p></div></details>
         <details class="help-topic"><summary>5. Reports</summary><div class="help-body"><p>The Reports tab offers Entries, Financial, and Unpaid reports for today, a day, a date range, or all time, optionally for a single harvest. Each harvest also has its own Reports page. Use Save as Image to keep a report; the camera button on a section saves only that section.</p></div></details>
         <details class="help-topic"><summary>6. Manager mode</summary><div class="help-body"><p>For supervising a team. Switch it on under App mode in Settings. Add Entry then has a Who selector to log weights and hours for yourself or your team, and Reports adds Team Reports (full log, by person, by strain). Past Entries gets a Personal and Team switch. Switching back to Personal mode deletes nothing.</p><p><strong>Time Sheet:</strong> open the ⋮ menu on Add Entry and choose Time Sheet. Each person (including you) has a Start/Stop timer, and you can set one job type for everyone or choose Set individually. After stopping, tap a person's hours to correct them. Nothing is logged until you tap Submit Time Sheet, which saves each person's time (rounded up to 0.01 hour) to the active harvest. Clear Sheet discards it. While a sheet is in progress, a banner under the header reopens it.</p></div></details>
@@ -3458,8 +3473,18 @@
     el('harvestNoteAdd').style.display = noteEditorOpen ? 'none' : 'block';
   }
 
+  // An inventory is either by weight (rows hold grams, shown in pounds and
+  // grams) or a plain count (rows hold a number, nothing is converted).
+  function invKind(inv){ return inv && inv.kind === 'count' ? 'count' : 'weight'; }
+  function invVal(inv, r){ return invKind(inv) === 'count' ? (Number(r.count) || 0) : (Number(r.grams) || 0); }
   function inventoryTotal(inv){
-    return inv.rows.reduce((s,r) => s + (Number(r.grams) || 0), 0);
+    return inv.rows.reduce((s,r) => s + invVal(inv, r), 0);
+  }
+  function invValText(inv, v){
+    return invKind(inv) === 'count' ? roundNum(v, 2).toLocaleString() : roundNum(v, 1).toLocaleString() + 'g';
+  }
+  function invValHtml(inv, v){
+    return invKind(inv) === 'count' ? escapeHtml(invValText(inv, v)) : gramsSpanHtml(invValText(inv, v));
   }
 
   function inventoryStrainOptions(){
@@ -3475,8 +3500,23 @@
           <div class="job">${escapeHtml(inv.title)} ›</div>
           <div class="meta">${escapeHtml(fmtDate(inv.date))} · ${inv.rows.length} ${inv.rows.length === 1 ? 'strain' : 'strains'}</div>
         </div>
-        <div>${gramsSpanHtml(roundNum(inventoryTotal(inv),1).toLocaleString() + 'g')}</div>
+        <div>${invValHtml(inv, inventoryTotal(inv))}</div>
       </div>`).join('') : '';
+  }
+
+  let invEditIdx = null; // index of the draft row being edited, or null
+
+  function invUnit(){ return data.invUnit === 'g' ? 'g' : 'lb'; }
+
+  function applyInvFormMode(){
+    const f = inventoryForm;
+    const kind = invKind(f);
+    document.querySelectorAll('#invKindSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
+    el('invUnitSeg').style.display = kind === 'weight' ? 'grid' : 'none';
+    document.querySelectorAll('#invUnitSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === invUnit()));
+    el('invGrams').placeholder = kind === 'count' ? 'Count' : (invUnit() === 'g' ? 'Grams' : 'Pounds');
+    el('invAddRow').textContent = invEditIdx === null ? 'Add' : 'Update';
+    el('invRowCancel').style.display = invEditIdx === null ? 'none' : 'inline-block';
   }
 
   function renderInventoryForm(h){
@@ -3484,16 +3524,25 @@
     el('inventoryFormHeading').textContent = f.id ? '⚖️ Edit Inventory' : '⚖️ New Inventory';
     el('inventoryFormHarvest').textContent = 'Harvest: ' + h.name;
     el('invDraftRows').innerHTML = f.rows.length ? f.rows.map((r, i) => `
-      <div class="entry">
+      <div class="entry${invEditIdx === i ? ' inv-row-edit' : ''}" style="cursor:pointer;" onclick="TT.editInvDraftRow(${i})" title="Tap to edit">
         <div><div class="job">${escapeHtml(strainLabel(r.strain))}</div></div>
         <div style="display:flex;align-items:center;gap:4px;">
-          <span>${gramsSpanHtml(roundNum(r.grams,1).toLocaleString() + 'g')}</span>
-          <button class="icon-btn" onclick="TT.removeInvDraftRow(${i})" title="Remove">🗑️</button>
+          <span>${invValHtml(f, invVal(f, r))}</span>
+          <button class="icon-btn" onclick="event.stopPropagation();TT.editInvDraftRow(${i})" title="Edit">✏️</button>
+          <button class="icon-btn" onclick="event.stopPropagation();TT.removeInvDraftRow(${i})" title="Remove">🗑️</button>
         </div>
       </div>`).join('') + `
-      <div class="entry" style="font-weight:700;border-top:2px solid var(--green-mid);margin-top:4px;padding-top:8px;border-radius:0;"><div>Total</div><div>${gramsSpanHtml(roundNum(inventoryTotal(f),1).toLocaleString() + 'g')}</div></div>`
+      <div class="entry" style="font-weight:700;border-top:2px solid var(--green-mid);margin-top:4px;padding-top:8px;border-radius:0;"><div>Total</div><div>${invValHtml(f, inventoryTotal(f))}</div></div>`
       : '<div class="empty">No strains added yet.</div>';
-    el('invStrain').innerHTML = inventoryStrainOptions();
+    const prevStrain = el('invStrain').value;
+    let opts = inventoryStrainOptions();
+    const wanted = invEditIdx !== null && f.rows[invEditIdx] ? f.rows[invEditIdx].strain : prevStrain;
+    if(wanted && !opts.includes('value="' + escapeHtml(wanted) + '"')){
+      opts += `<option value="${escapeHtml(wanted)}">${escapeHtml(strainLabel(wanted))}</option>`;
+    }
+    el('invStrain').innerHTML = opts;
+    if(wanted) el('invStrain').value = wanted;
+    applyInvFormMode();
   }
 
   function renderInventoryDoc(h, inv){
@@ -3502,9 +3551,9 @@
     el('invDocRows').innerHTML = (inv.rows.length ? inv.rows.map(r => `
       <div class="entry">
         <div><div class="job">${escapeHtml(strainLabel(r.strain))}</div></div>
-        <div>${gramsSpanHtml(roundNum(r.grams,1).toLocaleString() + 'g')}</div>
+        <div>${invValHtml(inv, invVal(inv, r))}</div>
       </div>`).join('') : '<div class="empty">No strains.</div>') + `
-      <div class="entry" style="font-weight:700;border-top:2px solid var(--green-mid);margin-top:4px;padding-top:8px;border-radius:0;"><div>Total</div><div>${gramsSpanHtml(roundNum(inventoryTotal(inv),1).toLocaleString() + 'g')}</div></div>`;
+      <div class="entry" style="font-weight:700;border-top:2px solid var(--green-mid);margin-top:4px;padding-top:8px;border-radius:0;"><div>Total</div><div>${invValHtml(inv, inventoryTotal(inv))}</div></div>`;
   }
 
   function openHarvestRecord(id, section){
@@ -3559,7 +3608,8 @@
 
   el('addInventory').addEventListener('click', function(){
     withOpenHarvest(h => {
-      inventoryForm = {id: null, title: '', date: todayStr(), rows: []};
+      inventoryForm = {id: null, title: '', date: todayStr(), kind: 'weight', rows: []};
+      invEditIdx = null;
       el('invTitle').value = '';
       el('invDate').value = inventoryForm.date;
       el('invGrams').value = '';
@@ -3570,17 +3620,62 @@
   el('invAddRow').addEventListener('click', function(){
     if(!inventoryForm) return;
     const strain = el('invStrain').value;
-    // Typed in pounds, stored in grams like everything else in the app.
-    const pounds = parseFloat(el('invGrams').value);
+    const num = parseFloat(el('invGrams').value);
+    const kind = invKind(inventoryForm);
     if(!strain){ alert('Pick a strain.'); return; }
-    if(!(pounds > 0)){ alert('Enter the weight in pounds.'); return; }
-    const grams = roundNum(pounds * GRAMS_PER_LB, 1);
-    inventoryForm.rows.push({id: uid(), strain, grams});
+    let row;
+    const keepId = invEditIdx !== null && inventoryForm.rows[invEditIdx] ? inventoryForm.rows[invEditIdx].id : uid();
+    if(kind === 'count'){
+      if(!(num >= 0)){ alert('Enter the count.'); return; }
+      row = {id: keepId, strain, count: roundNum(num, 2)};
+    } else {
+      if(!(num > 0)){ alert('Enter the weight in ' + (invUnit() === 'g' ? 'grams' : 'pounds') + '.'); return; }
+      // Typed in pounds or grams, always stored in grams.
+      row = {id: keepId, strain, grams: invUnit() === 'g' ? roundNum(num, 1) : roundNum(num * GRAMS_PER_LB, 1)};
+    }
+    if(invEditIdx !== null && inventoryForm.rows[invEditIdx]) inventoryForm.rows[invEditIdx] = row;
+    else inventoryForm.rows.push(row);
+    invEditIdx = null;
+    el('invGrams').value = '';
+    withOpenHarvest(renderInventoryForm);
+  });
+  el('invRowCancel').addEventListener('click', function(){
+    invEditIdx = null;
+    el('invGrams').value = '';
+    withOpenHarvest(renderInventoryForm);
+  });
+
+  // Weight inventories can be typed in pounds or grams; the choice is
+  // remembered. A number already in the box is converted so it stays the
+  // same weight.
+  el('invUnitSeg').addEventListener('click', function(e){
+    const b = e.target.closest('.seg-btn');
+    if(!b || !inventoryForm) return;
+    const unit = b.dataset.unit;
+    if(unit === invUnit()) return;
+    const cur = parseFloat(el('invGrams').value);
+    if(cur > 0){
+      el('invGrams').value = unit === 'g' ? roundNum(cur * GRAMS_PER_LB, 1) : roundNum(cur / GRAMS_PER_LB, 3);
+    }
+    data.invUnit = unit;
+    save();
+    applyInvFormMode();
+  });
+
+  el('invKindSeg').addEventListener('click', function(e){
+    const b = e.target.closest('.seg-btn');
+    if(!b || !inventoryForm) return;
+    if(b.dataset.kind === invKind(inventoryForm)) return;
+    if(inventoryForm.rows.length > 0 && !confirm('Changing the type clears the strains already added. Continue?')) return;
+    inventoryForm.kind = b.dataset.kind;
+    inventoryForm.rows = [];
+    invEditIdx = null;
     el('invGrams').value = '';
     withOpenHarvest(renderInventoryForm);
   });
   el('invCancel').addEventListener('click', function(){
     inventoryForm = null;
+    invEditIdx = null;
     renderHarvestDetail();
   });
   el('invSave').addEventListener('click', function(){
@@ -3592,10 +3687,10 @@
       const date = el('invDate').value || todayStr();
       if(inventoryForm.id){
         const inv = h.inventories.find(i => i.id === inventoryForm.id);
-        if(inv){ inv.title = title; inv.date = date; inv.rows = inventoryForm.rows; }
+        if(inv){ inv.title = title; inv.date = date; inv.kind = invKind(inventoryForm); inv.rows = inventoryForm.rows; }
         openInventoryId = inventoryForm.id;
       } else {
-        const inv = {id: uid(), title, date, rows: inventoryForm.rows};
+        const inv = {id: uid(), title, date, kind: invKind(inventoryForm), rows: inventoryForm.rows};
         h.inventories.push(inv);
         openInventoryId = inv.id;
       }
@@ -3614,7 +3709,8 @@
     withOpenHarvest(h => {
       const inv = h.inventories.find(i => i.id === openInventoryId);
       if(!inv) return;
-      inventoryForm = {id: inv.id, title: inv.title, date: inv.date, rows: inv.rows.map(r => ({...r}))};
+      inventoryForm = {id: inv.id, title: inv.title, date: inv.date, kind: invKind(inv), rows: inv.rows.map(r => ({...r}))};
+      invEditIdx = null;
       el('invTitle').value = inv.title;
       el('invDate').value = inv.date;
       el('invGrams').value = '';
@@ -3641,8 +3737,8 @@
       el('reportTitle').textContent = title;
       el('reportSubtitle').textContent = subtitle;
       el('reportSummary').innerHTML = '';
-      el('reportRows').innerHTML = `<div class="rpt-day-group"><div class="rpt-day-header"><span>${escapeHtml(inv.title)} — ${gramsSpanHtml(roundNum(inventoryTotal(inv),1).toLocaleString()+'g')}</span></div>
-        ${inv.rows.map(r => `<div class="report-row"><div><div class="rj">${escapeHtml(strainLabel(r.strain))}</div></div><div style="text-align:right;"><div class="ramt">${gramsSpanHtml(roundNum(r.grams,1).toLocaleString()+'g')}</div></div></div>`).join('') || '<div class="empty">No strains.</div>'}</div>`;
+      el('reportRows').innerHTML = `<div class="rpt-day-group"><div class="rpt-day-header"><span>${escapeHtml(inv.title)} — ${invValHtml(inv, inventoryTotal(inv))}</span></div>
+        ${inv.rows.map(r => `<div class="report-row"><div><div class="rj">${escapeHtml(strainLabel(r.strain))}</div></div><div style="text-align:right;"><div class="ramt">${invValHtml(inv, invVal(inv, r))}</div></div></div>`).join('') || '<div class="empty">No strains.</div>'}</div>`;
       lastReport = {type:'harvest-record', title, subtitle, notes: [], invs: [inv]};
       openReportOverlay();
     });
@@ -3679,8 +3775,8 @@
           ${notes.map(n => `<div class="report-row"><div style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(n.text)}</div></div>`).join('')}</div>`;
       }
       invs.forEach(inv => {
-        html += `<div class="rpt-day-group"><div class="rpt-day-header"><span>${escapeHtml(inv.title)} · ${escapeHtml(fmtDate(inv.date))} — ${gramsSpanHtml(roundNum(inventoryTotal(inv),1).toLocaleString()+'g')}</span></div>
-          ${inv.rows.map(r => `<div class="report-row"><div><div class="rj">${escapeHtml(strainLabel(r.strain))}</div></div><div style="text-align:right;"><div class="ramt">${gramsSpanHtml(roundNum(r.grams,1).toLocaleString()+'g')}</div></div></div>`).join('') || '<div class="empty">No strains.</div>'}</div>`;
+        html += `<div class="rpt-day-group"><div class="rpt-day-header"><span>${escapeHtml(inv.title)} · ${escapeHtml(fmtDate(inv.date))} — ${invValHtml(inv, inventoryTotal(inv))}</span></div>
+          ${inv.rows.map(r => `<div class="report-row"><div><div class="rj">${escapeHtml(strainLabel(r.strain))}</div></div><div style="text-align:right;"><div class="ramt">${invValHtml(inv, invVal(inv, r))}</div></div></div>`).join('') || '<div class="empty">No strains.</div>'}</div>`;
       });
       el('reportRows').innerHTML = html || `<div class="empty">${mode === 'notes' ? 'No notes for this harvest yet.' : 'No inventories for this harvest yet.'}</div>`;
       lastReport = {type:'harvest-record', title, subtitle, notes, invs};
@@ -5587,7 +5683,20 @@
     removeInvDraftRow: function(i){
       if(!inventoryForm) return;
       inventoryForm.rows.splice(i, 1);
+      if(invEditIdx !== null){
+        if(invEditIdx === i){ invEditIdx = null; el('invGrams').value = ''; }
+        else if(invEditIdx > i) invEditIdx--;
+      }
       withOpenHarvest(renderInventoryForm);
+    },
+    editInvDraftRow: function(i){
+      if(!inventoryForm || !inventoryForm.rows[i]) return;
+      const r = inventoryForm.rows[i];
+      invEditIdx = i;
+      if(invKind(inventoryForm) === 'count') el('invGrams').value = r.count;
+      else el('invGrams').value = invUnit() === 'g' ? roundNum(r.grams, 1) : roundNum(r.grams / GRAMS_PER_LB, 3);
+      withOpenHarvest(renderInventoryForm);
+      el('invGrams').focus();
     },
     edit: startEdit,
     del: deleteEntry,
@@ -6453,8 +6562,8 @@
       }
       lastReport.invs.forEach(inv => {
         sections.push({
-          header: inv.title + ' · ' + fmtDate(inv.date) + ' — ' + roundNum(inventoryTotal(inv),1).toLocaleString() + 'g',
-          items: inv.rows.map(r => ({left: strainLabel(r.strain), right: roundNum(r.grams,1).toLocaleString() + 'g'}))
+          header: inv.title + ' · ' + fmtDate(inv.date) + ' — ' + invValText(inv, inventoryTotal(inv)),
+          items: inv.rows.map(r => ({left: strainLabel(r.strain), right: invValText(inv, invVal(inv, r))}))
         });
       });
       if(sections.length === 0){ alert('Nothing to save yet.'); return; }
