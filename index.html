@@ -2931,6 +2931,7 @@
     setBbuds('tm-bbuds', false);
     el('tm-grams').value = '';
     el('tm-hours').value = '';
+    el('tm-date').value = todayStr();
     setTmEntryType('weight');
     setHarvestPicker('tm-harvest', getActiveHarvest().id);
     updateWhoView();
@@ -4571,6 +4572,7 @@
     }
 
     const harvestId = (findTrimHarvest(el('f-harvest').value) || getActiveHarvest()).id;
+    const wasEditing = !!editingId;
 
     if(editingId){
       const idx = data.entries.findIndex(e2 => e2.id === editingId);
@@ -4612,7 +4614,9 @@
       el('f-strain').value = '';
     }
     setBbuds('f-bbuds', false);
-    el('f-date').value = dateVal;
+    // A new entry keeps its date so several can be logged for the same day;
+    // finishing an edit goes back to today instead of keeping the old date.
+    el('f-date').value = wasEditing ? todayStr() : dateVal;
     el('strainAddInline').style.display = 'none';
     applyCategoryValues(null);
     if(fEntryType === 'expense') setFEntryType('weight');
@@ -7629,6 +7633,28 @@
     el('reportOverlay').scrollTop = 0;
     el('bottomNav').style.display = 'none';
   }
+
+  // If the app stays open (or is resumed from the background) past midnight,
+  // the date fields move on to the new day instead of keeping yesterday.
+  let dateFieldsDay = todayStr();
+  function rollDateFieldsIfNewDay(){
+    const today = todayStr();
+    if(today === dateFieldsDay) return;
+    const oldDay = dateFieldsDay;
+    dateFieldsDay = today;
+    if(!editingId) el('f-date').value = today;
+    if(!editingTrimLogId) el('tm-date').value = today;
+    el('p-date').value = today;
+    if(el('est-day').value === oldDay) el('est-day').value = today;
+    renderBalance();
+    renderEntries();
+    if(data.trimManagerEnabled) renderTrimDayEntries();
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible') rollDateFieldsIfNewDay();
+  });
+  window.addEventListener('pageshow', rollDateFieldsIfNewDay);
+  window.addEventListener('focus', rollDateFieldsIfNewDay);
 
   // ---- Phone Back button ----
   // Back steps out of whatever is open (a sheet, a harvest sub-page, a tab)
