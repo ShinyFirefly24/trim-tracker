@@ -636,8 +636,16 @@
     font-size:0.75rem;
     color:var(--muted);
   }
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+  /* iPhone Safari zooms the page when a field's text is under 16px */
+  @supports (-webkit-touch-callout:none){
+    input, select, textarea{font-size:16px !important;}
+  }
   .row2{display:flex;gap:10px;}
-  .row2 > div{flex:1;}
+  .row2 > div{flex:1;min-width:0;}
+  /* iPhone: date inputs have a wide built-in minimum that made them overlap neighbors */
+  input[type=date]{min-width:0;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;min-height:40px;text-align:left;}
+  select{min-width:0;max-width:100%;box-sizing:border-box;}
   .hv-head{font-size:1.15rem;font-weight:700;color:var(--green-dark);margin:2px 2px 12px;}
   .hv-card{
     position:relative;
@@ -829,7 +837,7 @@
     align-items:center;
     justify-content:center;
     z-index:2000;
-    padding:16px;
+    padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   }
   .modal-box{
     background:var(--card);
@@ -838,6 +846,9 @@
     padding:18px;
     width:100%;
     max-width:380px;
+    max-height:100%;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
     box-shadow:0 8px 30px rgba(0,0,0,0.3);
   }
   .btn-danger{
@@ -1228,12 +1239,12 @@
   .report-sheet{
     max-width:520px;
     margin:0 auto;
-    padding:0 14px 16px;
+    padding:0 14px calc(16px + env(safe-area-inset-bottom));
   }
   .report-topbar{
     display:flex;
     justify-content:space-between;
-    padding:8px 0 2px;
+    padding:calc(8px + env(safe-area-inset-top)) 0 2px;
   }
   .report-header{
     text-align:center;
