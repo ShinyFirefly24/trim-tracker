@@ -997,14 +997,17 @@
     margin-top:3px;
   }
   .day-group{margin-bottom:4px;}
+  .day-group + .day-group{margin-top:14px;padding-top:2px;border-top:1.5px solid var(--border);}
   .day-header{
     display:flex;
     justify-content:space-between;
     align-items:baseline;
-    padding:3px 4px;
-    border-bottom:2px solid var(--green-pale);
-    margin-bottom:1px;
+    padding:6px 8px;
+    background:var(--green-tint);
+    border-radius:8px;
+    margin:8px 0 3px;
   }
+  .day-group:first-child .day-header{margin-top:0;}
   .day-header .d{
     font-weight:700;
     color:var(--green-dark);
@@ -1012,7 +1015,8 @@
   }
   .day-header .sub{
     font-size:0.75rem;
-    color:var(--muted);
+    font-weight:600;
+    color:var(--green);
   }
   .entry{
     display:flex;
@@ -1295,13 +1299,15 @@
     margin-top:1px;
   }
   .rpt-day-group{margin-bottom:4px;}
+  .rpt-day-group + .rpt-day-group{margin-top:14px;padding-top:2px;border-top:1.5px solid var(--border);}
   .rpt-day-header{
     font-weight:700;
     font-size:0.95rem;
     color:var(--green-dark);
-    padding:3px 4px;
-    border-bottom:2px solid var(--green-pale);
-    margin-bottom:1px;
+    padding:6px 8px;
+    background:var(--green-tint);
+    border-radius:8px;
+    margin:8px 0 3px;
     display:flex;
     align-items:center;
     justify-content:space-between;
@@ -1317,8 +1323,9 @@
     border-radius:8px;
     border-bottom:none;
     padding:6px 8px;
-    margin-bottom:4px;
+    margin:0 0 4px;
   }
+  .rpt-day-group:first-child .rpt-day-header{margin-top:0;}
   .rpt-totals-box{
     border:1.5px solid var(--green-pale);
     border-radius:10px;
@@ -1370,6 +1377,7 @@
     white-space:nowrap;
     margin-left:8px;
   }
+  .rpt-day-header .day-lb{margin-left:auto;font-size:0.85rem;font-weight:700;color:var(--green);white-space:nowrap;}
   .lb-note{
     color:var(--muted);
     font-weight:600;
@@ -2958,6 +2966,7 @@
     el('tm-grams').value = '';
     el('tm-hours').value = '';
     el('tm-date').value = todayStr();
+    if(!editingId) el('f-date').value = todayStr();
     setTmEntryType('weight');
     setHarvestPicker('tm-harvest', getActiveHarvest().id);
     updateWhoView();
@@ -3009,10 +3018,14 @@
     fitEntryText();
   }
 
+  // Me and Team use two separate date inputs. Keep them on the same day
+  // (unless one is editing an old entry) so switching Who never jumps the date.
   el('tm-date').addEventListener('change', function(){
+    if(!editingId && !editingTrimLogId && this.value) el('f-date').value = this.value;
     renderTrimDayEntries();
   });
   el('f-date').addEventListener('change', function(){
+    if(!editingId && !editingTrimLogId && this.value) el('tm-date').value = this.value;
     if(data.trimManagerEnabled) renderTrimDayEntries();
   });
 
@@ -3122,6 +3135,7 @@
     el('tm-grams').value = '';
     el('tm-hours').value = '';
     setBbuds('tm-bbuds', false);
+    if(!editingId) el('f-date').value = dateVal;
     (tmEntryType === 'weight' ? el('tm-grams') : el('tm-hours')).focus();
     renderTrimDayEntries();
   });
@@ -3961,7 +3975,7 @@
         </div>`;
       el('reportRows').innerHTML = totalsHtml + hoursHtml + groups.map(g => `
         <div class="rpt-day-group">
-          <div class="rpt-day-header"><span>${fmtDate(g.date)}</span><button type="button" class="icon-btn section-save-btn" data-section-type="day" data-section-key="${escapeHtml(g.date)}" title="Save this day as an image">📷</button></div>
+          <div class="rpt-day-header"><span>${fmtDate(g.date)}</span>${dayTrimLbHtml(g.items)}<button type="button" class="icon-btn section-save-btn" data-section-type="day" data-section-key="${escapeHtml(g.date)}" title="Save this day as an image">📷</button></div>
           ${g.items.map(t => {
             const amountParts = [];
             if(t.grams > 0) amountParts.push(gramsSpanHtml(t.grams.toLocaleString()+'g'));
@@ -4434,7 +4448,8 @@
       if(t.hours > 0) amountParts.push(roundNum(t.hours,2).toLocaleString() + 'h');
       return {left: t.person + ' · ' + trimEntryDetailText(t), right: amountParts.join(' / ') || '—'};
     });
-    return {header: fmtDate(date), items};
+    const lbT = dayTrimLbText(rows);
+    return {header: fmtDate(date) + (lbT ? ' — ' + lbT : ''), items};
   }
 
   function buildPersonSection(logs, person){
@@ -4724,6 +4739,7 @@
     // A new entry keeps its date so several can be logged for the same day;
     // finishing an edit goes back to today instead of keeping the old date.
     el('f-date').value = wasEditing ? todayStr() : dateVal;
+    if(!editingTrimLogId) el('tm-date').value = el('f-date').value;
     el('strainAddInline').style.display = 'none';
     applyCategoryValues(null);
     if(fEntryType === 'expense') setFEntryType('weight');
@@ -4734,6 +4750,7 @@
     editingId = null;
     el('entryForm').reset();
     el('f-date').value = todayStr();
+    if(!editingTrimLogId) el('tm-date').value = todayStr();
     setHarvestPicker('f-harvest', getActiveHarvest().id);
     setBbuds('f-bbuds', false);
     el('submitBtn').textContent = 'Add Entry';
@@ -6108,6 +6125,17 @@
       </div>`;
   }
 
+  // Total trimmed for one day, in lb (grams in parentheses). Empty if no grams.
+  function dayTrimLbText(items){
+    const g = items.reduce((sum,r) => sum + (r.grams || 0), 0);
+    if(!(g > 0)) return '';
+    return roundNum(g / GRAMS_PER_LB, 2).toLocaleString() + ' lb';
+  }
+  function dayTrimLbHtml(items){
+    const t = dayTrimLbText(items);
+    return t ? '<span class="day-lb">' + escapeHtml(t) + '</span>' : '';
+  }
+
   function buildReportDayGroups(rows){
     const groups = [];
     rows.forEach(r => {
@@ -6160,7 +6188,7 @@
       const groups = buildReportDayGroups(rows);
       el('reportRows').innerHTML = (totalsLogs.length ? strainTotalsBoxHtml(totalsLogs) : '') + groups.map(g => `
         <div class="rpt-day-group">
-          <div class="rpt-day-header">${fmtDate(g.date)}</div>
+          <div class="rpt-day-header"><span>${fmtDate(g.date)}</span>${dayTrimLbHtml(g.items)}</div>
           ${g.items.map(r => reportRowHtml(r)).join('')}
         </div>`).join('');
     }
@@ -6542,7 +6570,7 @@
       const dayGroups = buildReportDayGroups(lastReport.rows);
       const totalsFirst = lastReport.totalsLogs && lastReport.totalsLogs.length ? [buildStrainTotalsSection(lastReport.totalsLogs)] : [];
       sections = totalsFirst.concat(dayGroups.map(group => ({
-        header: fmtDate(group.date),
+        header: fmtDate(group.date) + (dayTrimLbText(group.items) ? ' — ' + dayTrimLbText(group.items) : ''),
         items: group.items.map(r => {
           const catTags = categoryTagsText(r.categories);
           const jobText = r.job + (r.strain ? ' · ' + r.strain : '') + (r.bbuds ? ' · B-Buds' : '') + (r.description ? ' · ' + r.description : '') + (catTags ? ' · ' + catTags : '');
