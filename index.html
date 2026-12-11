@@ -463,7 +463,24 @@
     display:flex;
     flex-direction:column;
     align-items:center;
+    position:relative;
   }
+  .clock-jump{
+    position:absolute;
+    top:calc(10px + env(safe-area-inset-top));
+    right:14px;
+    width:38px;height:38px;
+    display:none;
+    align-items:center;justify-content:center;
+    padding:0;
+    border-radius:50%;
+    border:1.5px solid rgba(255,255,255,0.55);
+    background:rgba(255,255,255,0.15);
+    color:#fff;
+    cursor:pointer;
+  }
+  .clock-jump.show{display:flex;}
+  .clock-jump::after{content:'';position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:#e0452c;border:1.5px solid #fff;}
   header .leaf-icon{
     margin-top:9px;
     margin-bottom:0;
@@ -1025,7 +1042,8 @@
     padding:1px 4px;
     border-radius:8px;
   }
-  .entry:hover{background:var(--green-tint);}
+  .entry:hover, .entry:active{background:rgba(120,140,130,0.2);border-radius:999px;}
+  .entry{-webkit-tap-highlight-color:transparent;}
   .entry .job{
     font-weight:600;
     font-size:0.88rem;
@@ -1190,6 +1208,7 @@
   #entriesCard{position:relative;}
   #entriesToggle{position:absolute;top:14px;right:12px;margin:0;width:auto;padding:2px;z-index:2;}
   #entriesToggle .pill-btn{flex:none;padding:4px 11px;font-size:0.7rem;line-height:1.2;}
+  #entriesList{margin-top:10px;}
 
   #modeSegmented .seg-btn{font-size:1rem;font-weight:400;}
   .settings-subsection > summary, .settings-link{font-weight:400;}
@@ -1211,6 +1230,14 @@
   .help-tag{font-size:0.68rem;font-weight:700;background:var(--green-tint);color:var(--green-dark);border-radius:999px;padding:2px 8px;}
   .help-empty{display:none;text-align:center;color:var(--muted);font-size:0.9rem;padding:14px 0;}
   .ts-banner{display:none;position:sticky;top:0;z-index:60;background:var(--green-dark);color:#fff;text-align:center;font-size:0.8rem;font-weight:600;padding:7px 10px;cursor:pointer;}
+  .rate-card{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--card);}
+  .rate-card .rate-name{font-weight:700;font-size:0.85rem;margin-bottom:6px;}
+  .rate-grid{display:flex;gap:8px;}
+  .rate-grid label{flex:1;min-width:0;margin:0;font-size:0.7rem;font-weight:600;color:var(--muted);}
+  .rate-grid input{margin-top:3px;}
+  .pay-toggle{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:0.85rem;font-weight:600;color:var(--green-dark);cursor:pointer;}
+  .pay-toggle input{width:auto;margin:0;}
+  .pay-note{font-size:0.75rem;color:var(--muted);margin:0 0 8px;}
   #categoryMenuToggle.ts-dot{position:relative;}
   #categoryMenuToggle.ts-dot::after{content:'';position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#e0452c;}
   .ts-row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-bottom:8px;}
@@ -1248,7 +1275,11 @@
   .report-topbar{
     display:flex;
     justify-content:space-between;
-    padding:calc(8px + env(safe-area-inset-top)) 0 2px;
+    padding:calc(8px + env(safe-area-inset-top)) 0 6px;
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:var(--cream);
   }
   .report-header{
     text-align:center;
@@ -1425,6 +1456,9 @@
     <path d="M32,58 Q29.41,51.31 18.07,48.25 Q24.83,57.87 32,58 Z"/>
   </svg>
   <h1>Trim Tracker</h1>
+  <button type="button" class="clock-jump" id="clockJump" aria-label="Go to running timer" title="Go to running timer">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2.5h5"/></svg>
+  </button>
 </header>
 <div class="ts-banner" id="tsBanner" role="button" tabindex="0"></div>
 
@@ -2021,6 +2055,9 @@
         <div style="font-weight:700;font-size:0.8rem;margin:14px 0 4px;">Team members</div>
         <div id="employeeChips"></div>
         <div class="meta" style="margin:6px 0;">Listed A–Z unless you rearrange them with ▲ ▼.</div>
+        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 2px;">Team pay rates</div>
+        <div class="meta" style="margin:0 0 8px;">Used by Show pay on the By Person report. Set everyone once, then change anyone who's paid differently. Your own rates (Payments → Pay Rates) aren't affected.</div>
+        <div id="teamRatesBox"></div>
         <button type="button" class="btn btn-ghost btn-small" data-sortlist="trimEmployees" style="margin-bottom:8px;">Sort A–Z</button>
         <div class="add-inline">
           <input type="text" id="newEmployee" placeholder="Add team member name">
@@ -2258,6 +2295,7 @@
       // separate from the payment/financial data above.
       trimManagerEnabled: false,
       trimEmployees: [],
+      teamRates: {lb: 0, bb: 0, hr: 0},
       trimRooms: [],
       gramsPerLb: 454,
       totalsUnit: 'lb',
@@ -2319,6 +2357,9 @@
     }
     if(parsed.trimManagerEnabled === undefined) parsed.trimManagerEnabled = false;
     if(!Array.isArray(parsed.trimEmployees)) parsed.trimEmployees = [];
+    // Team pay rates: one set for everyone, plus optional per-person overrides
+    // (trimEmployees[i].rates). Separate from the personal Pay Rates.
+    if(!parsed.teamRates || typeof parsed.teamRates !== 'object') parsed.teamRates = {lb: 0, bb: 0, hr: 0};
     if(!Array.isArray(parsed.trimRooms)) parsed.trimRooms = [];
     if(typeof parsed.trimMeName !== 'string') parsed.trimMeName = '';
     // Rooms are one shared list (data.trimRooms) used by the personal Room
@@ -2814,9 +2855,13 @@
   // starts on the left side again.
   let payView = 'balance';
   let repView = 'personal';
+  let repWasMgr = false;
   function applyCardToggles(){
     const mgr = !!data.trimManagerEnabled;
+    // Manager mode opens Reports on Team; Personal mode is always Personal.
     if(!mgr) repView = 'personal';
+    else if(!repWasMgr) repView = 'crew';
+    repWasMgr = mgr;
     document.querySelectorAll('#payToggle .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.view === payView));
     el('balanceCard').style.display = payView === 'balance' ? '' : 'none';
     el('paymentsView').style.display = payView === 'payment' ? '' : 'none';
@@ -2993,13 +3038,13 @@
     const totalGrams = rows.reduce((s,r) => s + r.t.grams, 0);
     const totalHours = rows.reduce((s,r) => s + (r.t.hours||0), 0);
     const headingParts = [];
-    if(totalGrams > 0) headingParts.push(roundNum(totalGrams,1).toLocaleString() + 'g');
-    if(totalHours > 0) headingParts.push(roundNum(totalHours,2).toLocaleString() + 'h');
-    heading.textContent = `${fmtDate(day)} · ${headingParts.join(' / ') || '0g'} logged`;
+    if(totalGrams > 0) headingParts.push(gramsSpanHtml(roundNum(totalGrams,1).toLocaleString() + 'g'));
+    if(totalHours > 0) headingParts.push(escapeHtml(roundNum(totalHours,2).toLocaleString() + 'h'));
+    heading.innerHTML = `${escapeHtml(fmtDate(day))} · ${headingParts.join(' / ') || '0g'} logged`;
     container.innerHTML = rows.map(({t, h}) => {
       const amountParts = [];
-      if(t.grams > 0) amountParts.push(t.grams.toLocaleString() + 'g');
-      if(t.hours > 0) amountParts.push(t.hours.toLocaleString() + 'h');
+      if(t.grams > 0) amountParts.push(gramsSpanHtml(t.grams.toLocaleString() + 'g'));
+      if(t.hours > 0) amountParts.push(escapeHtml(t.hours.toLocaleString() + 'h'));
       return `
       <div class="entry">
         <div>
@@ -3992,6 +4037,77 @@
     openReportOverlay();
   }
 
+  // ---- Team pay (By Person report) ----
+  let showTeamPay = false;
+  function fmtMoney(n){
+    return '$' + roundNum(n, 2).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+  // Rate for one team member: their own number if set, otherwise the
+  // "everyone" number. You use your personal Pay Rates instead.
+  function teamRateFor(name){
+    const base = data.teamRates || {};
+    const o = (data.trimEmployees.find(p => p.name === name) || {}).rates || {};
+    const pick = k => (o[k] > 0 ? o[k] : (base[k] || 0));
+    const lb = pick('lb');
+    return {lb, bb: pick('bb') || lb, hr: pick('hr')};
+  }
+  function teamPersonPay(rows, name){
+    const mine = name === getMeName();
+    const R = mine ? payRates() : null;
+    const tr = mine ? null : teamRateFor(name);
+    const lbRate = mine ? R.lb : tr.lb;
+    const bbRate = mine ? (R.bb > 0 ? R.bb : R.lb) : tr.bb;
+    let nG = 0, bG = 0, hrs = 0, hrPay = 0, missing = false;
+    rows.forEach(t => {
+      if(t.grams > 0){ if(t.bbuds) bG += t.grams; else nG += t.grams; }
+      if(t.hours > 0){
+        hrs += t.hours;
+        const rate = mine ? hourlyRateFor(t.note || '', R) : tr.hr;
+        if(!(rate > 0)) missing = true;
+        hrPay += t.hours * rate;
+      }
+    });
+    const lines = [];
+    let total = 0;
+    if(nG > 0){
+      const pay = (nG / GRAMS_PER_LB) * lbRate; total += pay;
+      if(!(lbRate > 0)) missing = true;
+      lines.push({left: roundNum(nG / GRAMS_PER_LB, 2).toLocaleString() + ' lb × ' + (lbRate > 0 ? '$' + lbRate + '/lb' : 'no rate'), right: fmtMoney(pay)});
+    }
+    if(bG > 0){
+      const pay = (bG / GRAMS_PER_LB) * bbRate; total += pay;
+      if(!(bbRate > 0)) missing = true;
+      lines.push({left: 'B-Buds ' + roundNum(bG / GRAMS_PER_LB, 2).toLocaleString() + ' lb × ' + (bbRate > 0 ? '$' + bbRate + '/lb' : 'no rate'), right: fmtMoney(pay)});
+    }
+    if(hrs > 0){
+      total += hrPay;
+      const rateTxt = (!mine && tr.hr > 0) ? ' × $' + tr.hr + '/hr' : '';
+      lines.push({left: roundNum(hrs, 2).toLocaleString() + ' h' + rateTxt, right: fmtMoney(hrPay)});
+    }
+    return {lines, total, missing};
+  }
+  function teamPayRowsHtml(lines, total){
+    return lines.map(l => `
+              <div class="report-row">
+                <div><div class="rj">${escapeHtml(l.left)}</div></div>
+                <div style="text-align:right;"><div class="ramt">${escapeHtml(l.right)}</div></div>
+              </div>`).join('') + (lines.length ? `
+              <div class="report-row rpt-totals-total">
+                <div><div class="rj">Total earned</div></div>
+                <div style="text-align:right;"><div class="ramt">${escapeHtml(fmtMoney(total))}</div></div>
+              </div>` : '');
+  }
+  function teamPayTotals(logs, people){
+    const per = people.map(name => ({name, pay: teamPersonPay(logs.filter(t => t.person === name), name)}));
+    return {per, total: per.reduce((s,x) => s + x.pay.total, 0), missing: per.some(x => x.pay.missing)};
+  }
+  function buildPayTotalsSection(logs, people){
+    const tt = teamPayTotals(logs, people);
+    const items = tt.per.filter(x => x.pay.lines.length).map(x => ({left: x.name, right: fmtMoney(x.pay.total)}));
+    items.push({left: 'Total', right: fmtMoney(tt.total), bold: true});
+    return {header: 'Pay Totals', items, boxed: true};
+  }
+
   function showTrimByPersonReport(logs, subtitle){
     const title = 'Team — By Person';
     el('reportTitle').textContent = title;
@@ -4005,10 +4121,27 @@
     if(logs.length === 0){
       el('reportRows').innerHTML = '<div class="empty">No trim log entries to show.</div>';
     } else {
-      el('reportRows').innerHTML = people.map(person => {
+      const tt = showTeamPay ? teamPayTotals(logs, people) : null;
+      const payTop = `<label class="pay-toggle"><input type="checkbox" id="showPayChk"${showTeamPay ? ' checked' : ''}> Show pay</label>`
+        + (tt && tt.missing ? '<div class="pay-note">Some rates aren\'t set yet. Add them in Settings → Manage Team.</div>' : '')
+        + (tt ? `
+        <div class="rpt-totals-box">
+          <div class="rpt-day-header payment-row"><span>Pay Totals</span></div>
+          ${tt.per.filter(x => x.pay.lines.length).map(x => `
+            <div class="report-row">
+              <div><div class="rj">${escapeHtml(x.name)}</div></div>
+              <div style="text-align:right;"><div class="ramt">${escapeHtml(fmtMoney(x.pay.total))}</div></div>
+            </div>`).join('')}
+          <div class="report-row rpt-totals-total">
+            <div><div class="rj">Total</div></div>
+            <div style="text-align:right;"><div class="ramt">${escapeHtml(fmtMoney(tt.total))}</div></div>
+          </div>
+        </div>` : '');
+      el('reportRows').innerHTML = payTop + people.map(person => {
         const rows = logs.filter(t => t.person === person).sort((a,b) => a.date.localeCompare(b.date));
         const personTotal = rows.reduce((s,t) => s + t.grams, 0);
         const personHours = rows.reduce((s,t) => s + (t.hours||0), 0);
+        const pp = showTeamPay ? teamPersonPay(rows, person) : null;
         return `
           <div class="rpt-day-group">
             <div class="rpt-day-header"><span>${escapeHtml(person)} — ${gramsSpanHtml(roundNum(personTotal,1).toLocaleString()+'g')}</span><button type="button" class="icon-btn section-save-btn" data-section-type="person" data-section-key="${escapeHtml(person)}" title="Save this person's section as an image">📷</button></div>
@@ -4017,6 +4150,7 @@
                 <div><div class="rj">Hours</div></div>
                 <div style="text-align:right;"><div class="ramt">${escapeHtml(roundNum(personHours,2).toLocaleString())}h</div></div>
               </div>` : ''}
+            ${pp ? teamPayRowsHtml(pp.lines, pp.total) : ''}
             ${rows.map(t => {
               const amountParts = [];
               if(t.grams > 0) amountParts.push(gramsSpanHtml(t.grams.toLocaleString()+'g'));
@@ -4048,6 +4182,8 @@
   }
 
   function showTrimByStrainReport(logs, subtitle){
+    // Hours-only entries have no strain, so they don't belong in this report.
+    logs = logs.filter(t => t.grams > 0);
     const title = 'Team — By Strain';
     el('reportTitle').textContent = title;
     el('reportSubtitle').textContent = subtitle;
@@ -4249,6 +4385,7 @@
   }
 
   function setTimerButtonState(){
+    updateClockJump();
     const btn = el('timerToggle');
     if(data.activeTimer && data.activeTimer.runningSince){
       btn.textContent = '⏹ Stop Timer';
@@ -4448,8 +4585,7 @@
       if(t.hours > 0) amountParts.push(roundNum(t.hours,2).toLocaleString() + 'h');
       return {left: t.person + ' · ' + trimEntryDetailText(t), right: amountParts.join(' / ') || '—'};
     });
-    const lbT = dayTrimLbText(rows);
-    return {header: fmtDate(date) + (lbT ? ' — ' + lbT : ''), items};
+    return {header: fmtDate(date), headerRight: dayTrimLbText(rows), items};
   }
 
   function buildPersonSection(logs, person){
@@ -4459,6 +4595,11 @@
     const personHours = rows.reduce((s,t) => s + (t.hours||0), 0);
     const items = [];
     if(personHours > 0) items.push({left: 'Hours', right: roundNum(personHours,2).toLocaleString() + 'h'});
+    if(showTeamPay){
+      const pp = teamPersonPay(rows, person);
+      pp.lines.forEach(l => items.push({left: l.left, right: l.right}));
+      if(pp.lines.length) items.push({left: 'Total earned', right: fmtMoney(pp.total), bold: true});
+    }
     rows.forEach(t => {
       const amountParts = [];
       if(t.grams > 0) amountParts.push(t.grams.toLocaleString() + 'g');
@@ -5065,15 +5206,15 @@
       const dayHours = items.reduce((s,e) => s + e.hours, 0);
       const dayAmount = items.reduce((s,e) => s + e.amount, 0);
       const subParts = [];
-      if(dayGrams > 0) subParts.push(roundNum(dayGrams,1).toLocaleString() + 'g');
-      if(dayHours > 0) subParts.push(roundNum(dayHours,2).toLocaleString() + ' hrs');
-      if(dayAmount > 0) subParts.push('$' + roundNum(dayAmount,2).toLocaleString());
+      if(dayGrams > 0) subParts.push(gramsSpanHtml(roundNum(dayGrams,1).toLocaleString() + 'g'));
+      if(dayHours > 0) subParts.push(escapeHtml(roundNum(dayHours,2).toLocaleString() + ' hrs'));
+      if(dayAmount > 0) subParts.push(escapeHtml('$' + roundNum(dayAmount,2).toLocaleString()));
 
       const rowsHtml = items.map(e => {
         const amountParts = [];
-        if(e.grams > 0) amountParts.push(e.grams.toLocaleString() + 'g');
-        if(e.hours > 0) amountParts.push(e.hours.toLocaleString() + 'h');
-        if(e.amount > 0) amountParts.push('$' + e.amount.toLocaleString());
+        if(e.grams > 0) amountParts.push(gramsSpanHtml(e.grams.toLocaleString() + 'g'));
+        if(e.hours > 0) amountParts.push(escapeHtml(e.hours.toLocaleString() + 'h'));
+        if(e.amount > 0) amountParts.push(escapeHtml('$' + e.amount.toLocaleString()));
         return `
           <div class="entry">
             <div>
@@ -5301,7 +5442,43 @@
       </div>
     `).join('') || '<span style="color:var(--muted);font-size:0.85rem;">No team members added yet</span>';
     renderMeSelect();
+    renderTeamRates();
   }
+
+  // ---- Team pay rates (Settings → Manage Team) ----
+  function rateInputsHtml(who, vals, ph){
+    const f = (k, label) => `<label>${label}<input type="number" inputmode="decimal" step="0.01" min="0" data-who="${escapeHtml(who)}" data-rate="${k}" value="${vals[k] > 0 ? vals[k] : ''}" placeholder="${ph[k] > 0 ? ph[k] : '—'}"></label>`;
+    return `<div class="rate-grid">${f('lb', '$ per lb')}${f('bb', 'B-Buds $/lb')}${f('hr', '$ per hour')}</div>`;
+  }
+  function renderTeamRates(){
+    const box = el('teamRatesBox');
+    if(!box) return;
+    if(!data.teamRates) data.teamRates = {lb: 0, bb: 0, hr: 0};
+    const base = data.teamRates;
+    const me = getMeName();
+    const people = data.trimEmployees.filter(p => !p.deleted && p.active && p.name !== me);
+    box.innerHTML = `<div class="rate-card"><div class="rate-name">Everyone</div>${rateInputsHtml('*', base, {})}</div>`
+      + people.map(p => `<div class="rate-card"><div class="rate-name">${escapeHtml(p.name)}</div>${rateInputsHtml(p.name, p.rates || {}, base)}</div>`).join('');
+  }
+  el('teamRatesBox').addEventListener('change', function(e){
+    const inp = e.target.closest('input[data-rate]');
+    if(!inp) return;
+    const k = inp.dataset.rate, who = inp.dataset.who;
+    const v = parseFloat(inp.value);
+    if(who === '*'){
+      data.teamRates[k] = v > 0 ? v : 0;
+      // Blank per-person boxes show the new "everyone" number as their hint.
+      el('teamRatesBox').querySelectorAll('input[data-rate="' + k + '"]').forEach(i => {
+        if(i.dataset.who !== '*') i.placeholder = data.teamRates[k] > 0 ? data.teamRates[k] : '—';
+      });
+    } else {
+      const person = data.trimEmployees.find(p => p.name === who);
+      if(!person) return;
+      if(!person.rates) person.rates = {};
+      if(v > 0) person.rates[k] = v; else delete person.rates[k];
+    }
+    save();
+  });
 
   function renderMeSelect(){
     const sel = el('meSelect');
@@ -6550,6 +6727,7 @@
       sections = lastReport.logs.length
         ? lastReport.people.map(person => buildPersonSection(lastReport.logs, person)).filter(Boolean)
         : [{header: 'By Person', items: [{left: 'No trim log entries to show', right: ''}]}];
+      if(showTeamPay && lastReport.logs.length) sections.unshift(buildPayTotalsSection(lastReport.logs, lastReport.people));
     } else if(lastReport.type === 'trim-strain'){
       sections = lastReport.logs.length ? lastReport.groups.map(({strain, bbuds}) => {
         const rows = lastReport.logs.filter(t => t.strain === strain && !!t.bbuds === bbuds);
@@ -6570,7 +6748,8 @@
       const dayGroups = buildReportDayGroups(lastReport.rows);
       const totalsFirst = lastReport.totalsLogs && lastReport.totalsLogs.length ? [buildStrainTotalsSection(lastReport.totalsLogs)] : [];
       sections = totalsFirst.concat(dayGroups.map(group => ({
-        header: fmtDate(group.date) + (dayTrimLbText(group.items) ? ' — ' + dayTrimLbText(group.items) : ''),
+        header: fmtDate(group.date),
+        headerRight: dayTrimLbText(group.items),
         items: group.items.map(r => {
           const catTags = categoryTagsText(r.categories);
           const jobText = r.job + (r.strain ? ' · ' + r.strain : '') + (r.bbuds ? ' · B-Buds' : '') + (r.description ? ' · ' + r.description : '') + (catTags ? ' · ' + catTags : '');
@@ -6658,19 +6837,22 @@
     const cMuted = cssVar('--muted');
     const cText = cssVar('--text');
     const cBorder = cssVar('--border');
+    const cTint = cssVar('--green-tint');
 
     const width = 480;
     const padX = 20;
     const headerH = 74;
     const summaryH = 58;
-    const dayHeaderH = 22;
+    const dayHeaderH = 28;
+    const secGap = 14;   // space + divider line above every section after the first
+    const gapFor = (i, sec) => (!sec.boxed && i > 0) ? secGap : 0;
     const rowH = 26;
     const bottomPad = 16;
     const indent = 14;
     const boxPad = 10;
     const boxGapAfter = 16;
 
-    const rowsHeight = sections.reduce((s,sec) => s + dayHeaderH + sec.items.length * rowH + (sec.boxed ? boxPad + 8 + boxGapAfter : 0), 0);
+    const rowsHeight = sections.reduce((s,sec,i) => s + gapFor(i, sec) + dayHeaderH + sec.items.length * rowH + (sec.boxed ? boxPad + 8 + boxGapAfter : 0), 0);
     const height = headerH + (statBoxes ? summaryH : 0) + rowsHeight + bottomPad;
 
     // Draws the whole report in logical (480-wide) coordinates onto any
@@ -6716,21 +6898,35 @@
     }
 
     let cursorY = headerH + (statBoxes ? summaryH : 0);
-    sections.forEach(sec => {
+    sections.forEach((sec, si) => {
       let boxTop;
+      const gap = gapFor(si, sec);
+      if(gap){
+        // Divider line between one day/section and the next.
+        ctx.strokeStyle = cBorder;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padX, cursorY + 6);
+        ctx.lineTo(width - padX, cursorY + 6);
+        ctx.stroke();
+        cursorY += gap;
+      }
       if(sec.boxed){
         cursorY += boxPad;
         boxTop = cursorY;
       }
 
-      drawAmountText(ctx, sec.header, padX, cursorY + 15, 'left', '700 12px -apple-system, sans-serif', cDark, cMuted);
-
-      ctx.strokeStyle = cPale;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(padX, cursorY + dayHeaderH - 4);
-      ctx.lineTo(width - padX, cursorY + dayHeaderH - 4);
-      ctx.stroke();
+      // Header bar: tinted for day/person groups, pale for boxed summaries
+      // (the same colors the on-screen report uses).
+      ctx.fillStyle = sec.boxed ? cPale : cTint;
+      roundRectPath(ctx, padX, cursorY, width - padX*2, 23, 8); ctx.fill();
+      drawAmountText(ctx, sec.header, padX + 9, cursorY + 16, 'left', '700 12.5px -apple-system, sans-serif', cDark, cMuted);
+      if(sec.headerRight){
+        ctx.textAlign = 'right';
+        ctx.fillStyle = cAccent;
+        ctx.font = '700 11.5px -apple-system, sans-serif';
+        ctx.fillText(sec.headerRight, width - padX - 9, cursorY + 16);
+      }
 
       cursorY += dayHeaderH;
 
@@ -6809,8 +7005,9 @@
       // Places where a page may end without cutting a row in half.
       const breaks = [];
       let y = headerH + (statBoxes ? summaryH : 0);
-      sections.forEach(sec => {
+      sections.forEach((sec, si) => {
         breaks.push(y);
+        y += gapFor(si, sec);
         if(sec.boxed) y += boxPad;
         y += dayHeaderH;
         sec.items.forEach(() => { y += rowH; if(!sec.boxed) breaks.push(y); });
@@ -6985,6 +7182,14 @@
   // rendered fresh on every report generation, so their "save as image"
   // buttons are wired via one delegated listener on the container rather
   // than re-bound per render.
+  el('reportRows').addEventListener('change', function(e){
+    if(e.target && e.target.id === 'showPayChk' && lastReport && lastReport.type === 'trim-person'){
+      showTeamPay = e.target.checked;
+      const y = el('reportOverlay') ? el('reportOverlay').scrollTop : 0;
+      showTrimByPersonReport(lastReport.logs, lastReport.subtitle);
+      if(el('reportOverlay')) el('reportOverlay').scrollTop = y;
+    }
+  });
   el('reportRows').addEventListener('click', function(e){
     const toggle = e.target.closest('.strain-view-toggle');
     if(toggle){
@@ -7441,6 +7646,7 @@
   }
 
   function tsUpdateBanner(){
+    updateClockJump();
     const on = !!data.trimManagerEnabled && tsHasTime();
     const b = el('tsBanner');
     b.style.display = on ? 'block' : 'none';
@@ -7545,6 +7751,7 @@
     if(act === 'toggle'){
       if(r.since){ r.accMs = tsMs(r); r.since = null; }
       else {
+        tsAbsorbPersonalTimer();
         r.since = Date.now();
         const t = tsState();
         if(!t.date) t.date = todayStr();
@@ -7698,6 +7905,59 @@
     openTimeSheet();
   });
   function tsBannerOpen(){ openTimeSheet(); }
+
+  // ---- Header clock button: quick jump to whatever timer is running ----
+  function personalTimerRunning(){ return !!(data.activeTimer && data.activeTimer.runningSince); }
+  function updateClockJump(){
+    const btn = el('clockJump');
+    if(!btn) return;
+    const sheet = !!data.trimManagerEnabled && tsRunningCount() > 0;
+    btn.classList.toggle('show', sheet || personalTimerRunning());
+  }
+
+  // A personal timer that's running when a time sheet gets going is folded
+  // into your row on the sheet, so there's only one place to look.
+  function tsAbsorbPersonalTimer(){
+    if(!data.trimManagerEnabled || !data.activeTimer) return;
+    const at = data.activeTimer;
+    const ms = currentTimerElapsedMs();
+    const wasRunning = !!at.runningSince;
+    const t = tsState();
+    const r = tsRowFor(getMeName());
+    r.accMs = (r.accMs || 0) + ms;
+    if(wasRunning && !r.since) r.since = Date.now();
+    if(at.job && tsHourlyJobs().includes(at.job) && at.job !== tsDefaultJob()){
+      t.perPerson = true;
+      r.job = at.job;
+    }
+    if(!t.date) t.date = todayStr();
+    data.activeTimer = null;
+    stopTimerInterval();
+    el('timerDisplay').textContent = '00:00:00';
+    save();
+    setTimerButtonState();
+    tsUpdateBanner();
+  }
+
+  el('clockJump').addEventListener('click', function(){
+    if(data.trimManagerEnabled && tsRunningCount() > 0){
+      tsAbsorbPersonalTimer();
+      openTimeSheet();
+      return;
+    }
+    if(personalTimerRunning()){
+      showPage('home');
+      if(data.trimManagerEnabled){
+        el('tm-person').value = getMeName();
+        updateWhoView();
+      }
+      resumeTimerIfActive();
+      setTimeout(function(){
+        const sec = el('timerSection');
+        if(sec) sec.scrollIntoView({behavior:'smooth', block:'center'});
+      }, 60);
+    }
+  });
   el('tsBanner').addEventListener('click', tsBannerOpen);
   el('tsBanner').addEventListener('keydown', function(e){
     if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tsBannerOpen(); }
