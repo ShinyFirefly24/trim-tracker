@@ -1811,6 +1811,7 @@
 
     <label style="margin-top:0;">Harvest</label>
     <select id="r-harvest"></select>
+    <div id="rRoomWrap"><label>Room</label><select id="r-room"></select></div>
 
     <div class="report-divider"></div>
 
@@ -1862,6 +1863,7 @@
 
     <label style="margin-top:0;">Harvest</label>
     <select id="tm-r-harvest"></select>
+    <div id="tmRoomWrap"><label>Room</label><select id="tm-r-room"></select></div>
 
     <div class="report-divider"></div>
 
@@ -1925,6 +1927,7 @@
     <button type="button" class="btn btn-ghost btn-small" id="hvRepBack" style="margin-bottom:8px;">← Back to harvest</button>
     <div class="hv-title" style="font-size:1.15rem;">Reports</div>
     <div class="hv-sub" id="hvRepSubtitle" style="margin-bottom:12px;"></div>
+    <div id="hvRoomWrap" style="margin-bottom:12px;"><label style="margin-top:0;">Room</label><select id="hv-r-room"></select><div class="meta" style="margin-top:4px;">Applies to the Entries and Team reports below.</div></div>
 
     <div class="card">
       <h2>Personal reports</h2>
@@ -2321,6 +2324,7 @@
       trimManagerEnabled: false,
       trimEmployees: [],
       teamRates: {lb: 0, bb: 0, hr: 0},
+      reportRooms: {personal: 'all', team: 'all', harvest: 'all'},
       trimRooms: [],
       gramsPerLb: 454,
       totalsUnit: 'lb',
@@ -2385,6 +2389,7 @@
     // Team pay rates: one set for everyone, plus optional per-person overrides
     // (trimEmployees[i].rates). Separate from the personal Pay Rates.
     if(!parsed.teamRates || typeof parsed.teamRates !== 'object') parsed.teamRates = {lb: 0, bb: 0, hr: 0};
+    if(!parsed.reportRooms || typeof parsed.reportRooms !== 'object') parsed.reportRooms = {personal: 'all', team: 'all', harvest: 'all'};
     if(!Array.isArray(parsed.trimRooms)) parsed.trimRooms = [];
     if(typeof parsed.trimMeName !== 'string') parsed.trimMeName = '';
     // Rooms are one shared list (data.trimRooms) used by the personal Room
@@ -3292,6 +3297,7 @@
     const prevT = th.value;
     th.innerHTML = harvestOptionsHtml(true);
     th.value = (th.dataset.touched && (prevT === 'all' || findTrimHarvest(prevT))) ? prevT : active.id;
+    populateReportRooms();
   }
 
   // Switching an entry's harvest should never happen by accident: picking a
@@ -3911,10 +3917,16 @@
     };
   }
   function harvestCrewLogs(h){
-    return h.logs.slice().sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+    const room = activeReportRoom('harvest');
+    return h.logs.filter(t => !room || t.room === room).sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   }
   el('hvRepEntries').addEventListener('click', function(){
-    withOpenHarvest(h => { const sc = harvestScope(h, false); showReport(sc.entries, 'Entries Report', sc.subtitle, false); });
+    withOpenHarvest(h => {
+      const sc = harvestScope(h, false);
+      const room = activeReportRoom('harvest');
+      const entries = room ? sc.entries.filter(e => (e.categories || {}).Room === room) : sc.entries;
+      showReport(entries, 'Entries Report', roomSubtitle(room) + sc.subtitle, false);
+    });
   });
   el('hvRepFinancial').addEventListener('click', function(){
     withOpenHarvest(h => showHarvestSummaryReport('financial', harvestScope(h, false)));
@@ -3923,13 +3935,13 @@
     withOpenHarvest(h => showHarvestSummaryReport('unpaid', harvestScope(h, true)));
   });
   el('hvRepCrewFull').addEventListener('click', function(){
-    withOpenHarvest(h => showTrimFullLogReport(harvestCrewLogs(h), 'All entries · ' + h.name));
+    withOpenHarvest(h => showTrimFullLogReport(harvestCrewLogs(h), roomSubtitle(activeReportRoom('harvest')) + 'All entries · ' + h.name));
   });
   el('hvRepCrewPerson').addEventListener('click', function(){
-    withOpenHarvest(h => showTrimByPersonReport(harvestCrewLogs(h), 'All entries · ' + h.name));
+    withOpenHarvest(h => showTrimByPersonReport(harvestCrewLogs(h), roomSubtitle(activeReportRoom('harvest')) + 'All entries · ' + h.name));
   });
   el('hvRepCrewStrain').addEventListener('click', function(){
-    withOpenHarvest(h => showTrimByStrainReport(harvestCrewLogs(h), 'All entries · ' + h.name));
+    withOpenHarvest(h => showTrimByStrainReport(harvestCrewLogs(h), roomSubtitle(activeReportRoom('harvest')) + 'All entries · ' + h.name));
   });
   el('hvTileNotes').addEventListener('click', function(){ el('harvestNotesCard').scrollIntoView({behavior:'smooth', block:'start'}); });
   el('hvTileEntries').addEventListener('click', function(){ el('harvestEntriesCard').open = true; el('harvestEntriesCard').scrollIntoView({behavior:'smooth', block:'start'}); });
@@ -3967,6 +3979,33 @@
     input.click();
   });
 
+  // ---- Room filter for reports (remembered between sessions) ----
+  function reportRoomSelects(){ return [['r-room', 'rRoomWrap', 'personal'], ['tm-r-room', 'tmRoomWrap', 'team'], ['hv-r-room', 'hvRoomWrap', 'harvest']]; }
+  function activeReportRoom(key){
+    if(!isRoomCategoryOn()) return '';
+    const r = (data.reportRooms || {})[key];
+    return (r && r !== 'all' && data.trimRooms.some(x => x.name === r && !x.deleted)) ? r : '';
+  }
+  function populateReportRooms(){
+    if(!data.reportRooms) data.reportRooms = {personal: 'all', team: 'all', harvest: 'all'};
+    const on = isRoomCategoryOn();
+    reportRoomSelects().forEach(([id, wrap, key]) => {
+      el(wrap).style.display = on ? '' : 'none';
+      const sel = el(id);
+      sel.innerHTML = '<option value="all">All rooms</option>'
+        + data.trimRooms.filter(r => !r.deleted).map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
+      sel.value = activeReportRoom(key) || 'all';
+    });
+  }
+  reportRoomSelects().forEach(([id, wrap, key]) => {
+    el(id).addEventListener('change', function(){
+      if(!data.reportRooms) data.reportRooms = {};
+      data.reportRooms[key] = this.value;
+      save();
+    });
+  });
+  function roomSubtitle(room){ return room ? room + ' · ' : ''; }
+
   function getScopedTrimLogs(){
     // Scoped by the Harvest filter: one harvest's entries, or every
     // harvest combined. The harvest name is added to the subtitle so a
@@ -3995,8 +4034,10 @@
       logs = activeLogs.slice();
       subtitle = '';
     }
+    const room = activeReportRoom('team');
+    if(room) logs = logs.filter(t => t.room === room);
     logs = logs.slice().sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
-    subtitle = (subtitle ? subtitle + ' · ' : '') + (pickedHarvest ? pickedHarvest.name : 'All harvests');
+    subtitle = (subtitle ? subtitle + ' · ' : '') + roomSubtitle(room) + (pickedHarvest ? pickedHarvest.name : 'All harvests');
     return {logs, subtitle};
   }
 
@@ -4301,6 +4342,7 @@
   }
   function updateTrimRoomVisibility(){
     el('tmRoomField').style.display = isRoomCategoryOn() ? 'block' : 'none';
+    populateReportRooms();
   }
 
   function renderCategoryFields(){
@@ -5583,6 +5625,7 @@
         </div>
       </div>
     `).join('') || '<span style="color:var(--muted);font-size:0.85rem;">No rooms added yet</span>';
+    populateReportRooms();
   }
 
   function renderJobTypes(){
@@ -7353,7 +7396,7 @@
 
   // Entries for the chosen time range ("Report for") and Harvest filter.
   // Pass 'unpaid' to keep only work that's still owed (Unpaid report).
-  function getScopedEntries(mode){
+  function getScopedEntries(mode, withRoom){
     const unpaidOnly = mode === 'unpaid';
     const scope = reportScope;
     // from/to are the effective date bounds (both null when unbounded) so
@@ -7398,8 +7441,10 @@
       entries = entries.filter(e => entryStatus(e, ledger) !== 'paid');
       showRemaining = true;
     }
+    const roomName = withRoom ? activeReportRoom('personal') : '';
+    if(roomName) entries = entries.filter(e => (e.categories || {}).Room === roomName);
     entries = entries.slice().sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
-    subtitle = (subtitle ? subtitle + ' · ' : '') + (picked ? picked.name : 'All harvests');
+    subtitle = (subtitle ? subtitle + ' · ' : '') + roomSubtitle(roomName) + (picked ? picked.name : 'All harvests');
 
     return {entries, subtitle, showRemaining, from, to, harvestScoped: !!picked};
   }
@@ -7410,7 +7455,7 @@
     } else if(reportType === 'unpaid'){
       showHarvestSummaryReport('unpaid');
     } else {
-      const scoped = getScopedEntries();
+      const scoped = getScopedEntries(undefined, true);
       if(!scoped) return;
       showReport(scoped.entries, 'Entries Report', scoped.subtitle, false);
     }
