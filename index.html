@@ -3043,7 +3043,7 @@
     heading.innerHTML = `${escapeHtml(fmtDate(day))} · ${headingParts.join(' / ') || '0g'} logged`;
     container.innerHTML = rows.map(({t, h}) => {
       const amountParts = [];
-      if(t.grams > 0) amountParts.push(gramsSpanHtml(t.grams.toLocaleString() + 'g'));
+      if(t.grams > 0) amountParts.push(escapeHtml(t.grams.toLocaleString() + 'g'));
       if(t.hours > 0) amountParts.push(escapeHtml(t.hours.toLocaleString() + 'h'));
       return `
       <div class="entry">
@@ -5212,7 +5212,7 @@
 
       const rowsHtml = items.map(e => {
         const amountParts = [];
-        if(e.grams > 0) amountParts.push(gramsSpanHtml(e.grams.toLocaleString() + 'g'));
+        if(e.grams > 0) amountParts.push(escapeHtml(e.grams.toLocaleString() + 'g'));
         if(e.hours > 0) amountParts.push(escapeHtml(e.hours.toLocaleString() + 'h'));
         if(e.amount > 0) amountParts.push(escapeHtml('$' + e.amount.toLocaleString()));
         return `
