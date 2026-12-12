@@ -1238,6 +1238,8 @@
   .pay-toggle{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:0.85rem;font-weight:600;color:var(--green-dark);cursor:pointer;}
   .pay-toggle input{width:auto;margin:0;}
   .person-group + .person-group{margin-top:16px;border-top:3px solid var(--green);padding-top:6px;}
+  .person-group.pay-on + .person-group{border-top:none;}
+  .person-group > .rpt-day-header{background:var(--green-tint);background:color-mix(in srgb, var(--green-tint) 50%, var(--green-pale));}
   .report-row.no-bb{border-bottom:none;}
   .pay-block{border-top:1.5px dotted var(--green);margin:3px 0 2px;padding-top:2px;}
   .pay-block .report-row{border-bottom:none;padding:2px 2px;}
@@ -4174,7 +4176,7 @@
         const personHours = rows.reduce((s,t) => s + (t.hours||0), 0);
         const pp = showTeamPay ? teamPersonPay(rows, person) : null;
         return `
-          <div class="rpt-day-group person-group">
+          <div class="rpt-day-group person-group${showTeamPay ? ' pay-on' : ''}">
             <div class="rpt-day-header"><span>${escapeHtml(person)}</span><span class="day-lb">${[personTotal > 0 ? gramsSpanHtml(roundNum(personTotal,1).toLocaleString()+'g') : '', personHours > 0 ? escapeHtml(roundNum(personHours,2).toLocaleString()+'h') : ''].filter(Boolean).join(' · ')}</span><button type="button" class="icon-btn section-save-btn" data-section-type="person" data-section-key="${escapeHtml(person)}" title="Save this person's section as an image">📷</button></div>
             ${rows.map((t, ri) => {
               const amountParts = [];
@@ -4637,7 +4639,7 @@
     const tot = [];
     if(personTotal > 0) tot.push('(' + roundNum(personTotal / GRAMS_PER_LB, 2).toLocaleString() + ' lb) ' + roundNum(personTotal,1).toLocaleString() + 'g');
     if(personHours > 0) tot.push(roundNum(personHours,2).toLocaleString() + 'h');
-    return {header: person, headerRight: tot.join(' · '), items, heavyGap: true};
+    return {header: person, headerRight: tot.join(' · '), items, heavyGap: true, noRule: !!showTeamPay, darkHeader: true};
   }
 
   // Detects a trailing bare gram amount like "500g" or "Alice — 500g" (as
@@ -6973,12 +6975,14 @@
       const gap = gapFor(si, sec);
       if(gap){
         // Divider line between one day/section and the next.
+        if(!sec.noRule){
         ctx.strokeStyle = sec.heavyGap ? cAccent : cBorder;
         ctx.lineWidth = sec.heavyGap ? 3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(padX, cursorY + 6);
         ctx.lineTo(width - padX, cursorY + 6);
         ctx.stroke();
+        }
         cursorY += gap;
       }
       if(sec.boxed){
@@ -6990,6 +6994,11 @@
       // (the same colors the on-screen report uses).
       ctx.fillStyle = sec.boxed ? cPale : cTint;
       roundRectPath(ctx, padX, cursorY, width - padX*2, 23, 8); ctx.fill();
+      if(sec.darkHeader){
+        ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = cPale;
+        roundRectPath(ctx, padX, cursorY, width - padX*2, 23, 8); ctx.fill();
+        ctx.restore();
+      }
       drawAmountText(ctx, sec.header, padX + 9, cursorY + 16, 'left', '700 12.5px -apple-system, sans-serif', cDark, cMuted);
       if(sec.headerRight){
         ctx.textAlign = 'right';
