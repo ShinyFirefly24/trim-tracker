@@ -1237,6 +1237,12 @@
   .rate-grid input{margin-top:3px;}
   .pay-toggle{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:0.85rem;font-weight:600;color:var(--green-dark);cursor:pointer;}
   .pay-toggle input{width:auto;margin:0;}
+  .person-group + .person-group{margin-top:16px;border-top:3px solid var(--green);padding-top:6px;}
+  .report-row.no-bb{border-bottom:none;}
+  .pay-block{border-top:1.5px dotted var(--green);margin:3px 0 2px;padding-top:2px;}
+  .pay-block .report-row{border-bottom:none;padding:2px 2px;}
+  .pay-block .rpt-totals-total{border-top:1px solid var(--border);margin-top:3px;padding-top:5px;}
+  .pay-block .rpt-totals-total .rj, .pay-block .rpt-totals-total .ramt{font-size:0.95rem;font-weight:800;color:var(--green-dark);}
   .pay-note{font-size:0.75rem;color:var(--muted);margin:0 0 8px;}
   #categoryMenuToggle.ts-dot{position:relative;}
   #categoryMenuToggle.ts-dot::after{content:'';position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#e0452c;}
@@ -2052,16 +2058,23 @@
       <div id="managerSettingsBody" style="display:none;">
         <div style="font-weight:700;font-size:0.8rem;margin:0 0 4px;">Me</div>
         <select id="meSelect"></select>
-        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 4px;">Team members</div>
-        <div id="employeeChips"></div>
-        <div class="meta" style="margin:6px 0;">Listed A–Z unless you rearrange them with ▲ ▼.</div>
-        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 2px;">Team pay rates</div>
-        <div class="meta" style="margin:0 0 8px;">Used by Show pay on the By Person report. Set everyone once, then change anyone who's paid differently. Your own rates (Payments → Pay Rates) aren't affected.</div>
-        <div id="teamRatesBox"></div>
-        <button type="button" class="btn btn-ghost btn-small" data-sortlist="trimEmployees" style="margin-bottom:8px;">Sort A–Z</button>
+        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 4px;">Add team member</div>
         <div class="add-inline">
           <input type="text" id="newEmployee" placeholder="Add team member name">
           <button class="btn btn-secondary btn-small" id="addEmployee">Add</button>
+        </div>
+        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 4px;">Team members</div>
+        <div id="employeeChips"></div>
+        <div class="meta" style="margin:6px 0;">Listed A–Z unless you rearrange them with ▲ ▼.</div>
+        <button type="button" class="btn btn-ghost btn-small" data-sortlist="trimEmployees" style="margin-bottom:8px;">Sort A–Z</button>
+        <div style="font-weight:700;font-size:0.8rem;margin:14px 0 2px;">Team pay rates</div>
+        <div class="meta" style="margin:0 0 8px;">Used by Show pay on the By Person report. Set everyone once, then change anyone who's paid differently. Your own rates (Payments → Pay Rates) aren't affected.</div>
+        <div id="teamRatesBox">
+          <div id="teamEveryone"></div>
+          <details class="settings-subsection" id="teamCustom">
+            <summary>Custom wages</summary>
+            <div id="teamCustomBody"></div>
+          </details>
         </div>
       </div>
     </details>
@@ -2163,6 +2176,16 @@
       <button type="button" class="btn btn-secondary" id="moveHarvestCancel" style="flex:1;">Cancel</button>
       <button type="button" class="btn btn-danger" id="moveHarvestConfirm" style="flex:1;">Move &amp; Delete</button>
     </div>
+  </div>
+</div>
+
+<div id="leaveModal" class="modal-backdrop" style="display:none;">
+  <div class="modal-box">
+    <h3 style="margin:0 0 8px;">Save this entry?</h3>
+    <p style="font-size:0.88rem;margin:0 0 12px;" id="leaveText"></p>
+    <button type="button" class="btn btn-primary" id="leaveSave" style="width:100%;margin-top:0;">Yes, save it</button>
+    <button type="button" class="btn btn-secondary" id="leaveDiscard" style="width:100%;margin-top:8px;">No, clear it</button>
+    <button type="button" class="btn btn-ghost" id="leaveStay" style="width:100%;margin-top:8px;">Keep editing</button>
   </div>
 </div>
 
@@ -3002,7 +3025,10 @@
     });
   });
 
-  function exitTrimEditMode(){
+  // keepDate: after saving or cancelling an edit, stay on the day being worked on
+  // (it goes back to today when another page is opened).
+  function exitTrimEditMode(keepDate){
+    const day = el('tm-date').value;
     editingTrimLogId = null;
     editingTrimLogHarvestId = null;
     el('tmAddEntry').textContent = 'Add Entry';
@@ -3010,8 +3036,8 @@
     setBbuds('tm-bbuds', false);
     el('tm-grams').value = '';
     el('tm-hours').value = '';
-    el('tm-date').value = todayStr();
-    if(!editingId) el('f-date').value = todayStr();
+    el('tm-date').value = (keepDate && day) ? day : todayStr();
+    if(!editingId) el('f-date').value = el('tm-date').value;
     setTmEntryType('weight');
     setHarvestPicker('tm-harvest', getActiveHarvest().id);
     updateWhoView();
@@ -3163,7 +3189,7 @@
           dest.logs.push(t);
         }
       }
-      exitTrimEditMode();
+      exitTrimEditMode(true);
       save();
       renderTrimDayEntries();
       renderTrimHarvestsList();
@@ -3186,7 +3212,7 @@
   });
 
   el('tmCancelEdit').addEventListener('click', function(){
-    exitTrimEditMode();
+    exitTrimEditMode(true);
   });
 
   // ---- Harvests (only one active at a time) ----
@@ -4086,16 +4112,21 @@
     }
     return {lines, total, missing};
   }
-  function teamPayRowsHtml(lines, total){
-    return lines.map(l => `
+  // The boxed "Pay" block at the bottom of each person's section.
+  function teamPayRowsHtml(lines, total, person){
+    if(!lines.length) return '';
+    return `
+            <div class="pay-block">
+              ${lines.map(l => `
               <div class="report-row">
                 <div><div class="rj">${escapeHtml(l.left)}</div></div>
-                <div style="text-align:right;"><div class="ramt">${escapeHtml(l.right)}</div></div>
-              </div>`).join('') + (lines.length ? `
+                <div style="text-align:right;"><div class="ramt">= ${escapeHtml(l.right)}</div></div>
+              </div>`).join('')}
               <div class="report-row rpt-totals-total">
                 <div><div class="rj">Total earned</div></div>
-                <div style="text-align:right;"><div class="ramt">${escapeHtml(fmtMoney(total))}</div></div>
-              </div>` : '');
+                <div style="text-align:right;"><div class="ramt">= ${escapeHtml(fmtMoney(total))}</div></div>
+              </div>
+            </div>`;
   }
   function teamPayTotals(logs, people){
     const per = people.map(name => ({name, pay: teamPersonPay(logs.filter(t => t.person === name), name)}));
@@ -4143,24 +4174,19 @@
         const personHours = rows.reduce((s,t) => s + (t.hours||0), 0);
         const pp = showTeamPay ? teamPersonPay(rows, person) : null;
         return `
-          <div class="rpt-day-group">
-            <div class="rpt-day-header"><span>${escapeHtml(person)} — ${gramsSpanHtml(roundNum(personTotal,1).toLocaleString()+'g')}</span><button type="button" class="icon-btn section-save-btn" data-section-type="person" data-section-key="${escapeHtml(person)}" title="Save this person's section as an image">📷</button></div>
-            ${personHours > 0 ? `
-              <div class="report-row">
-                <div><div class="rj">Hours</div></div>
-                <div style="text-align:right;"><div class="ramt">${escapeHtml(roundNum(personHours,2).toLocaleString())}h</div></div>
-              </div>` : ''}
-            ${pp ? teamPayRowsHtml(pp.lines, pp.total) : ''}
-            ${rows.map(t => {
+          <div class="rpt-day-group person-group">
+            <div class="rpt-day-header"><span>${escapeHtml(person)}</span><span class="day-lb">${[personTotal > 0 ? gramsSpanHtml(roundNum(personTotal,1).toLocaleString()+'g') : '', personHours > 0 ? escapeHtml(roundNum(personHours,2).toLocaleString()+'h') : ''].filter(Boolean).join(' · ')}</span><button type="button" class="icon-btn section-save-btn" data-section-type="person" data-section-key="${escapeHtml(person)}" title="Save this person's section as an image">📷</button></div>
+            ${rows.map((t, ri) => {
               const amountParts = [];
               if(t.grams > 0) amountParts.push(gramsSpanHtml(t.grams.toLocaleString()+'g'));
               if(t.hours > 0) amountParts.push(escapeHtml(roundNum(t.hours,2).toLocaleString()+'h'));
               return `
-              <div class="report-row">
+              <div class="report-row${pp && pp.lines.length && ri === rows.length - 1 ? ' no-bb' : ''}">
                 <div><div class="rj">${fmtDate(t.date)} · ${escapeHtml(trimEntryDetailText(t))}</div></div>
                 <div style="text-align:right;"><div class="ramt">${amountParts.join(' / ') || '—'}</div></div>
               </div>`;
             }).join('')}
+            ${pp ? teamPayRowsHtml(pp.lines, pp.total, person) : ''}
           </div>`;
       }).join('');
     }
@@ -4594,19 +4620,24 @@
     const personTotal = rows.reduce((s,t) => s + t.grams, 0);
     const personHours = rows.reduce((s,t) => s + (t.hours||0), 0);
     const items = [];
-    if(personHours > 0) items.push({left: 'Hours', right: roundNum(personHours,2).toLocaleString() + 'h'});
-    if(showTeamPay){
-      const pp = teamPersonPay(rows, person);
-      pp.lines.forEach(l => items.push({left: l.left, right: l.right}));
-      if(pp.lines.length) items.push({left: 'Total earned', right: fmtMoney(pp.total), bold: true});
-    }
     rows.forEach(t => {
       const amountParts = [];
       if(t.grams > 0) amountParts.push(t.grams.toLocaleString() + 'g');
       if(t.hours > 0) amountParts.push(roundNum(t.hours,2).toLocaleString() + 'h');
       items.push({left: fmtDate(t.date) + ' · ' + trimEntryDetailText(t), right: amountParts.join(' / ') || '—'});
     });
-    return {header: person + ' — ' + roundNum(personTotal,1).toLocaleString() + 'g', items};
+    if(showTeamPay){
+      const pp = teamPersonPay(rows, person);
+      if(pp.lines.length){
+        if(items.length) items[items.length - 1].noline = true;
+        pp.lines.forEach((l, i) => items.push({left: l.left, right: '= ' + l.right, payFirst: i === 0, noline: true}));
+        items.push({left: 'Total earned', right: '= ' + fmtMoney(pp.total), bold: true, payTotal: true, noline: true});
+      }
+    }
+    const tot = [];
+    if(personTotal > 0) tot.push('(' + roundNum(personTotal / GRAMS_PER_LB, 2).toLocaleString() + ' lb) ' + roundNum(personTotal,1).toLocaleString() + 'g');
+    if(personHours > 0) tot.push(roundNum(personHours,2).toLocaleString() + 'h');
+    return {header: person, headerRight: tot.join(' · '), items, heavyGap: true};
   }
 
   // Detects a trailing bare gram amount like "500g" or "Alice — 500g" (as
@@ -4879,7 +4910,7 @@
     setBbuds('f-bbuds', false);
     // A new entry keeps its date so several can be logged for the same day;
     // finishing an edit goes back to today instead of keeping the old date.
-    el('f-date').value = wasEditing ? todayStr() : dateVal;
+    el('f-date').value = dateVal;
     if(!editingTrimLogId) el('tm-date').value = el('f-date').value;
     el('strainAddInline').style.display = 'none';
     applyCategoryValues(null);
@@ -4888,10 +4919,11 @@
   });
 
   el('cancelEdit').addEventListener('click', function(){
+    const keepDay = el('f-date').value || todayStr();
     editingId = null;
     el('entryForm').reset();
-    el('f-date').value = todayStr();
-    if(!editingTrimLogId) el('tm-date').value = todayStr();
+    el('f-date').value = keepDay;
+    if(!editingTrimLogId) el('tm-date').value = keepDay;
     setHarvestPicker('f-harvest', getActiveHarvest().id);
     setBbuds('f-bbuds', false);
     el('submitBtn').textContent = 'Add Entry';
@@ -5450,16 +5482,48 @@
     const f = (k, label) => `<label>${label}<input type="number" inputmode="decimal" step="0.01" min="0" data-who="${escapeHtml(who)}" data-rate="${k}" value="${vals[k] > 0 ? vals[k] : ''}" placeholder="${ph[k] > 0 ? ph[k] : '—'}"></label>`;
     return `<div class="rate-grid">${f('lb', '$ per lb')}${f('bb', 'B-Buds $/lb')}${f('hr', '$ per hour')}</div>`;
   }
+  let teamCustomPick = '';
+  function customActHtml(has){
+    return has
+      ? '<button type="button" class="btn btn-ghost btn-small" id="teamCustomRemove" style="margin-top:8px;">Remove custom rates</button>'
+      : '<div class="meta" style="margin-top:6px;">Blank boxes use the Everyone rate.</div>';
+  }
   function renderTeamRates(){
-    const box = el('teamRatesBox');
-    if(!box) return;
+    if(!el('teamEveryone')) return;
     if(!data.teamRates) data.teamRates = {lb: 0, bb: 0, hr: 0};
     const base = data.teamRates;
     const me = getMeName();
-    const people = data.trimEmployees.filter(p => !p.deleted && p.active && p.name !== me);
-    box.innerHTML = `<div class="rate-card"><div class="rate-name">Everyone</div>${rateInputsHtml('*', base, {})}</div>`
-      + people.map(p => `<div class="rate-card"><div class="rate-name">${escapeHtml(p.name)}</div>${rateInputsHtml(p.name, p.rates || {}, base)}</div>`).join('');
+    el('teamEveryone').innerHTML = `<div class="rate-card"><div class="rate-name">Everyone</div>${rateInputsHtml('*', base, {})}</div>`;
+    // Everyone on the full list (active or not) except you can have custom rates.
+    const people = data.trimEmployees.filter(p => !p.deleted && p.name !== me);
+    if(!people.some(p => p.name === teamCustomPick)) teamCustomPick = '';
+    const hasCustom = p => !!(p.rates && Object.keys(p.rates).length);
+    const sel = `<select id="teamCustomPick"><option value="">Choose a team member…</option>`
+      + people.map(p => `<option value="${escapeHtml(p.name)}"${p.name === teamCustomPick ? ' selected' : ''}>${escapeHtml(p.name)}${hasCustom(p) ? ' ✓ custom' : ''}${p.active ? '' : ' (inactive)'}</option>`).join('')
+      + '</select>';
+    const picked = people.find(p => p.name === teamCustomPick);
+    const card = picked
+      ? `<div class="rate-card" style="margin-top:8px;"><div class="rate-name">${escapeHtml(picked.name)}</div>${rateInputsHtml(picked.name, picked.rates || {}, base)}
+          <div id="teamCustomAct">${customActHtml(hasCustom(picked))}</div></div>`
+      : '';
+    el('teamCustomBody').innerHTML = sel + card;
   }
+  el('teamRatesBox').addEventListener('change', function(e){
+    if(e.target && e.target.id === 'teamCustomPick'){
+      teamCustomPick = e.target.value;
+      renderTeamRates();
+    }
+  });
+  el('teamRatesBox').addEventListener('click', function(e){
+    if(e.target && e.target.id === 'teamCustomRemove'){
+      const person = data.trimEmployees.find(p => p.name === teamCustomPick);
+      if(!person) return;
+      if(!confirm('Remove custom rates for ' + person.name + '? They\'ll go back to the Everyone rates.')) return;
+      delete person.rates;
+      save();
+      renderTeamRates();
+    }
+  });
   el('teamRatesBox').addEventListener('change', function(e){
     const inp = e.target.closest('input[data-rate]');
     if(!inp) return;
@@ -5476,6 +5540,12 @@
       if(!person) return;
       if(!person.rates) person.rates = {};
       if(v > 0) person.rates[k] = v; else delete person.rates[k];
+      if(!Object.keys(person.rates).length) delete person.rates;
+      // Update the picker label and Remove button in place (no re-render, so tapping between boxes keeps working).
+      const has = !!person.rates;
+      const opt = Array.from(el('teamCustomPick').options).find(o => o.value === who);
+      if(opt) opt.textContent = who + (has ? ' ✓ custom' : '') + (person.active ? '' : ' (inactive)');
+      if(el('teamCustomAct')) el('teamCustomAct').innerHTML = customActHtml(has);
     }
     save();
   });
@@ -6903,8 +6973,8 @@
       const gap = gapFor(si, sec);
       if(gap){
         // Divider line between one day/section and the next.
-        ctx.strokeStyle = cBorder;
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = sec.heavyGap ? cAccent : cBorder;
+        ctx.lineWidth = sec.heavyGap ? 3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(padX, cursorY + 6);
         ctx.lineTo(width - padX, cursorY + 6);
@@ -6941,12 +7011,26 @@
           cursorY += rowH;
           return;
         }
-        ctx.strokeStyle = cBorder;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(padX, cursorY + rowH);
-        ctx.lineTo(width - padX, cursorY + rowH);
-        ctx.stroke();
+        // Pay lines use lines of different weight instead of fills: a dotted
+        // rule above the pay lines, a lighter one above the total.
+        if(item.payFirst || item.payTotal){
+          ctx.strokeStyle = item.payFirst ? cAccent : cBorder;
+          ctx.lineWidth = item.payFirst ? 1.5 : 1;
+          if(item.payFirst) ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(padX, cursorY);
+          ctx.lineTo(width - padX, cursorY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if(!item.noline){
+          ctx.strokeStyle = cBorder;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padX, cursorY + rowH);
+          ctx.lineTo(width - padX, cursorY + rowH);
+          ctx.stroke();
+        }
 
         ctx.textAlign = 'left';
         ctx.fillStyle = item.bold ? cDark : cText;
@@ -8000,8 +8084,47 @@
   // The app always opens on Home, regardless of where you last were.
   let currentPage = 'home';
 
+  // ---- Leaving Home with an unfinished entry ----
+  function entryFormState(){
+    const filled = ids => ids.some(id => el(id).offsetParent !== null && String(el(id).value).trim() !== '');
+    return {
+      personal: !!editingId || filled(['f-grams', 'f-hours', 'f-amount', 'f-description']),
+      team: !!data.trimManagerEnabled && (!!editingTrimLogId || filled(['tm-grams', 'tm-hours']))
+    };
+  }
+  function askLeaveEntry(page, st){
+    const editing = (st.personal && !!editingId) || (st.team && !!editingTrimLogId);
+    el('leaveText').textContent = editing
+      ? 'You have changes to an entry that aren\'t saved yet.'
+      : 'You started an entry that hasn\'t been added yet.';
+    const m = el('leaveModal');
+    const close = function(){ m.style.display = 'none'; };
+    el('leaveSave').onclick = function(){
+      close();
+      const now = entryFormState();
+      if(now.personal) el('submitBtn').click();
+      if(entryFormState().team) el('tmAddEntry').click();
+      // If a required field was missing, the form said so and we stay put.
+      const after = entryFormState();
+      if(!after.personal && !after.team) showPage(page);
+    };
+    el('leaveDiscard').onclick = function(){
+      close();
+      const now = entryFormState();
+      if(now.personal) el('cancelEdit').click();
+      if(now.team) el('tmCancelEdit').click();
+      showPage(page);
+    };
+    el('leaveStay').onclick = close;
+    m.style.display = 'flex';
+  }
+
   function showPage(page){
     if(!PAGE_IDS[page]) page = 'home';
+    if(page !== currentPage && currentPage === 'home'){
+      const st = entryFormState();
+      if(st.personal || st.team){ askLeaveEntry(page, st); return; }
+    }
     // Leaving the Harvests tab always returns it to the main harvests list.
     // Unsaved notes or inventories are only discarded after asking.
     if(currentPage === 'harvests' && page !== 'harvests'){
@@ -8009,6 +8132,12 @@
       const invUnsaved = !!inventoryForm && (inventoryForm.rows.length > 0 || el('invTitle').value.trim() !== '' || el('invGrams').value.trim() !== '');
       if((noteUnsaved || invUnsaved) && !confirm('Discard unsaved ' + (invUnsaved ? 'inventory' : 'note') + ' changes?')) return;
       showHarvestList();
+    }
+    // A custom day only lasts while you stay on this page: opening another
+    // page puts the date back to today (unless an entry is mid-edit).
+    if(page !== currentPage){
+      if(!editingId) el('f-date').value = todayStr();
+      if(!editingTrimLogId) el('tm-date').value = todayStr();
     }
     currentPage = page;
     Object.keys(PAGE_IDS).forEach(key => {
