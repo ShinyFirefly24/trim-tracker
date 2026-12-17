@@ -1623,7 +1623,7 @@
       </div>
       </div>
 
-      <label>Weight (g)</label>
+      <label id="tmGramsLabel">Weight (g)</label>
       <input type="number" id="tm-grams" step="any" min="0">
     </div>
 
@@ -2214,6 +2214,7 @@
     <input type="date" id="tsDate">
     <div style="display:flex;justify-content:space-between;align-items:baseline;"><label id="tsJobLabel" style="margin-bottom:0;">Job type (everyone)</label><button type="button" class="ts-link" id="tsJobMode">Set individually</button></div>
     <select id="tsJob"></select>
+    <div id="tsRoomWrap"><label>Room (everyone)</label><select id="tsRoom"></select></div>
     <div style="height:10px;"></div>
     <div id="tsList"></div>
     <label>Add team member</label>
@@ -2966,7 +2967,7 @@
     if(kind === 'piece'){
       return {strain: entry.strain || '', room: (entry.categories && entry.categories.Room) || '', grams: entry.grams || 0, hours: 0, note: '', bbuds: !!entry.bbuds};
     }
-    return {strain: '', room: '', grams: 0, hours: entry.hours || 0, note: entry.job, bbuds: false};
+    return {strain: '', room: (entry.categories && entry.categories.Room) || '', grams: 0, hours: entry.hours || 0, note: entry.job, bbuds: false};
   }
 
   // Called after a personal entry is created or edited. New entries get a
@@ -3018,6 +3019,11 @@
     });
     el('tmWeightFields').style.display = type === 'weight' ? 'block' : 'none';
     el('tmHoursFields').style.display = type === 'hours' ? 'block' : 'none';
+    // Room applies to weight AND hours entries: it sits after Strain for
+    // weight and at the bottom of the hours fields.
+    const roomField = el('tmRoomField');
+    if(type === 'weight') el('tmWeightFields').insertBefore(roomField, el('tmGramsLabel'));
+    else el('tmHoursFields').appendChild(roomField);
     if(type === 'weight'){
       el('tm-hours').value = '';
     } else {
@@ -3157,14 +3163,14 @@
     // Weight and hours entries are mutually exclusive — only the fields for
     // the selected entry type are read/validated, so the other set (still
     // hidden) can never sneak a stray value into the saved entry.
-    let strain = '', room = '', grams = 0, hours = 0, note = '', bbuds = false;
+    let strain = '', grams = 0, hours = 0, note = '', bbuds = false;
+    const room = isRoomCategoryOn() ? el('tm-room').value : '';
+    if(room === '__add__'){ alert('Finish adding the new room, or leave the room blank.'); return; }
     if(tmEntryType === 'weight'){
       bbuds = getBbuds('tm-bbuds');
       strain = el('tm-strain').value;
-      room = isRoomCategoryOn() ? el('tm-room').value : '';
       grams = parseFloat(el('tm-grams').value) || 0;
       if(strain === '__add__'){ alert('Finish adding the new strain, or choose "No strain".'); return; }
-      if(room === '__add__'){ alert('Finish adding the new room, or leave the room blank.'); return; }
       if(grams <= 0){ alert('Enter a weight for this entry.'); return; }
     } else {
       hours = Math.ceil((parseFloat(el('tm-hours').value) || 0) * 100 - 1e-9) / 100;
@@ -3918,13 +3924,13 @@
   }
   function harvestCrewLogs(h){
     const room = activeReportRoom('harvest');
-    return h.logs.filter(t => !room || t.room === room).sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+    return h.logs.filter(t => !room || logInRoom(t, room)).sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   }
   el('hvRepEntries').addEventListener('click', function(){
     withOpenHarvest(h => {
       const sc = harvestScope(h, false);
       const room = activeReportRoom('harvest');
-      const entries = room ? sc.entries.filter(e => (e.categories || {}).Room === room) : sc.entries;
+      const entries = room ? sc.entries.filter(e => entryInRoom(e, room)) : sc.entries;
       showReport(entries, 'Entries Report', roomSubtitle(room) + sc.subtitle, false);
     });
   });
@@ -3984,6 +3990,7 @@
   function activeReportRoom(key){
     if(!isRoomCategoryOn()) return '';
     const r = (data.reportRooms || {})[key];
+    if(r === '__none__') return r;
     return (r && r !== 'all' && data.trimRooms.some(x => x.name === r && !x.deleted)) ? r : '';
   }
   function populateReportRooms(){
@@ -3992,7 +3999,7 @@
     reportRoomSelects().forEach(([id, wrap, key]) => {
       el(wrap).style.display = on ? '' : 'none';
       const sel = el(id);
-      sel.innerHTML = '<option value="all">All rooms</option>'
+      sel.innerHTML = '<option value="all">All rooms</option><option value="__none__">Unsorted (no room)</option>'
         + data.trimRooms.filter(r => !r.deleted).map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
       sel.value = activeReportRoom(key) || 'all';
     });
@@ -4004,7 +4011,16 @@
       save();
     });
   });
-  function roomSubtitle(room){ return room ? room + ' · ' : ''; }
+  function roomSubtitle(room){ return room ? (room === '__none__' ? 'Unsorted' : room) + ' · ' : ''; }
+  // Room filters: a named room, or '__none__' for work with no room yet.
+  function entryInRoom(e, room){
+    const r = (e.categories || {}).Room || '';
+    if(room === '__none__') return !r && (e.grams > 0 || e.hours > 0);
+    return r === room;
+  }
+  function logInRoom(t, room){
+    return room === '__none__' ? !t.room : t.room === room;
+  }
 
   function getScopedTrimLogs(){
     // Scoped by the Harvest filter: one harvest's entries, or every
@@ -4035,7 +4051,7 @@
       subtitle = '';
     }
     const room = activeReportRoom('team');
-    if(room) logs = logs.filter(t => t.room === room);
+    if(room) logs = logs.filter(t => logInRoom(t, room));
     logs = logs.slice().sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
     subtitle = (subtitle ? subtitle + ' · ' : '') + roomSubtitle(room) + (pickedHarvest ? pickedHarvest.name : 'All harvests');
     return {logs, subtitle};
@@ -4538,7 +4554,7 @@
   // else strain/room details are chained together.
   function trimEntryDetailText(t){
     if(t.hours > 0){
-      return 'Hourly' + (t.note ? ' · ' + t.note : '');
+      return 'Hourly' + (t.note ? ' · ' + t.note : '') + (t.room ? ' · ' + t.room : '');
     }
     return strainLabel(t.strain) + (t.room ? ' · ' + t.room : '') + (t.bbuds ? ' · B-Buds' : '');
   }
@@ -5203,7 +5219,7 @@
   }
   function trimLogLabelHtml(t){
     return t.hours > 0
-      ? entryLabelHtml(t.person + ' · Hourly', t.note || '', [])
+      ? entryLabelHtml(t.person + ' · Hourly', t.note || '', [t.room])
       : entryLabelHtml(t.person, strainLabel(t.strain), [t.room, t.bbuds ? 'B-Buds' : '']);
   }
   function personalEntryLabelHtml(e){
@@ -7442,7 +7458,7 @@
       showRemaining = true;
     }
     const roomName = withRoom ? activeReportRoom('personal') : '';
-    if(roomName) entries = entries.filter(e => (e.categories || {}).Room === roomName);
+    if(roomName) entries = entries.filter(e => entryInRoom(e, roomName));
     entries = entries.slice().sort((a,b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
     subtitle = (subtitle ? subtitle + ' · ' : '') + roomSubtitle(roomName) + (picked ? picked.name : 'All harvests');
 
@@ -7803,6 +7819,10 @@
     const me = getMeName();
     const defJob = tsDefaultJob();
     const indiv = !!t.perPerson;
+    el('tsRoomWrap').style.display = isRoomCategoryOn() ? '' : 'none';
+    el('tsRoom').innerHTML = '<option value="">No room</option>'
+      + data.trimRooms.filter(r => !r.deleted && (r.active || r.name === t.room)).map(r => `<option value="${escapeHtml(r.name)}"${r.name === t.room ? ' selected' : ''}>${escapeHtml(r.name)}</option>`).join('')
+      + '<option value="__add__">+ Add new room</option>';
     el('tsJobLabel').textContent = indiv ? 'Default job type' : 'Job type (everyone)';
     el('tsJobMode').textContent = indiv ? 'Same for everyone' : 'Set individually';
     el('tsJob').innerHTML = jobs.map(j => `<option value="${escapeHtml(j)}"${j === defJob ? ' selected' : ''}>${escapeHtml(j)}</option>`).join('')
@@ -7965,6 +7985,24 @@
     tsRender();
   });
 
+  el('tsRoom').addEventListener('change', function(){
+    const t = tsState();
+    if(this.value === '__add__'){
+      const typed = (prompt('New room name:', '') || '').trim();
+      if(typed){
+        if(!data.trimRooms.some(r => r.name === typed)) data.trimRooms.push({name: typed, active: true});
+        t.room = typed;
+        renderRoomChips();
+        populateTrimRoomSelect();
+        renderCategoryFields();
+      }
+    } else {
+      t.room = this.value;
+    }
+    save();
+    tsRender();
+  });
+
   el('tsDate').addEventListener('change', function(){
     tsState().date = this.value || '';
     save();
@@ -8009,15 +8047,17 @@
     const me = getMeName();
     items.forEach(i => {
       if(i.name === me){
-        const entry = {id: uid(), date: day, job: i.job, strain: '', grams: 0, hours: i.hours, amount: 0, description: '', categories: {}, harvestId: dest.id, bbuds: false};
+        const sheetRoom = isRoomCategoryOn() ? (t.room || '') : '';
+        const entry = {id: uid(), date: day, job: i.job, strain: '', grams: 0, hours: i.hours, amount: 0, description: '', categories: sheetRoom ? {Room: sheetRoom} : {}, harvestId: dest.id, bbuds: false};
         data.entries.push(entry);
         syncCrewRowForEntry(entry, true);
       } else {
-        dest.logs.push({id: uid(), date: day, person: i.name, strain: '', room: '', grams: 0, hours: i.hours, note: i.job, bbuds: false});
+        dest.logs.push({id: uid(), date: day, person: i.name, strain: '', room: isRoomCategoryOn() ? (t.room || '') : '', grams: 0, hours: i.hours, note: i.job, bbuds: false});
       }
     });
     t.rows = {};
     t.date = '';
+    t.room = '';
     save();
     renderEntries();
     renderTotals();
@@ -8032,6 +8072,7 @@
     const t = tsState();
     t.rows = {};
     t.date = '';
+    t.room = '';
     tsEditing = null;
     save();
     closeTimeSheet();
