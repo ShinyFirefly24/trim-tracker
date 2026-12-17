@@ -1230,6 +1230,10 @@
   .help-tag{font-size:0.68rem;font-weight:700;background:var(--green-tint);color:var(--green-dark);border-radius:999px;padding:2px 8px;}
   .help-empty{display:none;text-align:center;color:var(--muted);font-size:0.9rem;padding:14px 0;}
   .ts-banner{display:none;position:sticky;top:0;z-index:60;background:var(--green-dark);color:#fff;text-align:center;font-size:0.8rem;font-weight:600;padding:7px 10px;cursor:pointer;}
+  .backup-banner{display:none;align-items:center;gap:8px;margin:10px 14px 0;padding:8px 10px 8px 12px;border-radius:12px;background:var(--green-pale);color:var(--green-dark);font-size:0.82rem;font-weight:600;}
+  .backup-banner.show{display:flex;}
+  .backup-banner .bb-text{flex:1;cursor:pointer;}
+  .backup-banner .bb-close{background:none;border:none;color:var(--green-dark);font-size:1rem;padding:2px 6px;cursor:pointer;}
   .rate-card{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--card);}
   .rate-card .rate-name{font-weight:700;font-size:0.85rem;margin-bottom:6px;}
   .rate-grid{display:flex;gap:8px;}
@@ -1469,6 +1473,10 @@
   </button>
 </header>
 <div class="ts-banner" id="tsBanner" role="button" tabindex="0"></div>
+<div class="backup-banner" id="backupBanner">
+  <span class="bb-text" id="backupBannerSave" role="button" tabindex="0">💾 Weekly backup time. Tap here to save one.</span>
+  <button type="button" class="bb-close" id="backupBannerClose" aria-label="Not now" title="Not now">✕</button>
+</div>
 
 <div class="wrap">
 
@@ -2330,6 +2338,7 @@
       trimEmployees: [],
       teamRates: {lb: 0, bb: 0, hr: 0},
       reportRooms: {personal: 'all', team: 'all', harvest: 'all'},
+      backupNudge: {done: '', dismissed: ''},
       trimRooms: [],
       gramsPerLb: 454,
       totalsUnit: 'lb',
@@ -2394,6 +2403,7 @@
     // Team pay rates: one set for everyone, plus optional per-person overrides
     // (trimEmployees[i].rates). Separate from the personal Pay Rates.
     if(!parsed.teamRates || typeof parsed.teamRates !== 'object') parsed.teamRates = {lb: 0, bb: 0, hr: 0};
+    if(!parsed.backupNudge || typeof parsed.backupNudge !== 'object') parsed.backupNudge = {done: '', dismissed: ''};
     if(!parsed.reportRooms || typeof parsed.reportRooms !== 'object') parsed.reportRooms = {personal: 'all', team: 'all', harvest: 'all'};
     if(!Array.isArray(parsed.trimRooms)) parsed.trimRooms = [];
     if(typeof parsed.trimMeName !== 'string') parsed.trimMeName = '';
@@ -5911,7 +5921,11 @@
   });
 
   // ---- Backup / restore ----
-  el('downloadBackup').addEventListener('click', function(){
+  function downloadBackupFile(){
+    if(!data.backupNudge) data.backupNudge = {done: '', dismissed: ''};
+    data.backupNudge.done = todayStr();
+    save();
+    updateBackupBanner();
     const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -5921,7 +5935,34 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+  el('downloadBackup').addEventListener('click', downloadBackupFile);
+
+  // Monday evening (5 PM on) shows a quick "save a backup" banner once. Saving
+  // a backup that day, or tapping ✕, hides it until next Monday.
+  function updateBackupBanner(){
+    const b = el('backupBanner');
+    if(!b) return;
+    const now = new Date();
+    const n = data.backupNudge || {};
+    const today = todayStr();
+    const due = now.getDay() === 1 && now.getHours() >= 17 && n.done !== today && n.dismissed !== today;
+    b.classList.toggle('show', due);
+  }
+  el('backupBannerSave').addEventListener('click', downloadBackupFile);
+  el('backupBannerSave').addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); downloadBackupFile(); }
   });
+  el('backupBannerClose').addEventListener('click', function(){
+    if(!data.backupNudge) data.backupNudge = {done: '', dismissed: ''};
+    data.backupNudge.dismissed = todayStr();
+    save();
+    updateBackupBanner();
+  });
+  updateBackupBanner();
+  setInterval(updateBackupBanner, 60000);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') updateBackupBanner(); });
+  window.addEventListener('focus', updateBackupBanner);
 
   el('restoreBackupBtn').addEventListener('click', function(){
     el('restoreBackupInput').click();
