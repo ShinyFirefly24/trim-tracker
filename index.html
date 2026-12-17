@@ -1234,6 +1234,21 @@
   .backup-banner.show{display:flex;}
   .backup-banner .bb-text{flex:1;cursor:pointer;}
   .backup-banner .bb-close{background:none;border:none;color:var(--green-dark);font-size:1rem;padding:2px 6px;cursor:pointer;}
+  .sale-strain{padding:10px 0;border-top:1px solid var(--border);}
+  .sale-strain:first-child{border-top:none;}
+  .sale-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  .sale-name{font-weight:700;font-size:0.92rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sale-nums{font-size:0.78rem;color:var(--muted);font-weight:600;white-space:nowrap;}
+  .sale-nums b{color:var(--green-dark);}
+  .sale-bar{height:7px;background:var(--green-tint);border-radius:99px;margin:7px 0 5px;overflow:hidden;}
+  .sale-bar i{display:block;height:100%;background:var(--green-mid);border-radius:99px;}
+  .sale-rem{font-size:0.78rem;color:var(--muted);}
+  .sale-rem.done{color:var(--green-mid);font-weight:700;}
+  .sale-rem.over{color:var(--danger);font-weight:700;}
+  .sale-line{display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;padding:2px 2px;border-bottom:1px solid var(--border);}
+  .sale-line:last-of-type{border-bottom:none;}
+  .sale-form{background:var(--green-tint);border-radius:12px;padding:10px;margin-top:8px;}
+  .sale-form label{font-size:0.72rem;margin:6px 0 3px;}
   .rate-card{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--card);}
   .rate-card .rate-name{font-weight:700;font-size:0.85rem;margin-bottom:6px;}
   .rate-grid{display:flex;gap:8px;}
@@ -1928,6 +1943,17 @@
       <button type="button" class="btn btn-primary" id="addInventory" style="width:100%;margin-top:10px;">➕ New Inventory</button>
     </div>
 
+    <div class="card" id="harvestSalesCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 style="margin:0;">💰 Sales</h2>
+        <div class="segmented inv-unit" id="salesUnitSeg" style="margin-top:0;">
+          <button type="button" class="seg-btn active" data-unit="lb">lb</button>
+          <button type="button" class="seg-btn" data-unit="g">g</button>
+        </div>
+      </div>
+      <div id="harvestSalesList" style="margin-top:8px;"></div>
+    </div>
+
     <details class="card" id="harvestEntriesCard" open>
       <summary>📋 Entries</summary>
       <div id="harvestEntriesTotal" class="meta" style="margin-bottom:6px;"></div>
@@ -1958,7 +1984,8 @@
     <div class="card">
       <h2>Notes and inventories</h2>
       <button type="button" class="btn btn-secondary" id="hvRepNotes" style="width:100%;margin-bottom:8px;">📝 Notes</button>
-      <button type="button" class="btn btn-secondary" id="hvRepInventories" style="width:100%;">⚖️ Strain inventories</button>
+      <button type="button" class="btn btn-secondary" id="hvRepInventories" style="width:100%;margin-bottom:8px;">⚖️ Strain inventories</button>
+      <button type="button" class="btn btn-secondary" id="hvRepSales" style="width:100%;">💰 Sales</button>
     </div>
   </div>
 
@@ -3480,6 +3507,7 @@
   function ensureHarvestRecords(h){
     if(!Array.isArray(h.notes)) h.notes = [];
     if(!Array.isArray(h.inventories)) h.inventories = [];
+    if(!Array.isArray(h.sales)) h.sales = [];
     return h;
   }
 
@@ -3528,6 +3556,7 @@
     renderHarvestEntries(h);
     renderHarvestNotes(h);
     renderHarvestInventories(h);
+    renderHarvestSales(h);
     if(inventoryForm) renderInventoryForm(h);
     if(inv) renderInventoryDoc(h, inv);
   }
@@ -3884,6 +3913,161 @@
   }
 
   // mode: 'notes' or 'inventories' — two separate reports.
+  // ---- Sales (per harvest, per strain) ----
+  // Recorded weight comes from the harvest's entries (team log in manager
+  // mode, your own entries otherwise). Sales are just weight taken out of that.
+  let salesForm = null;   // {key, editId}
+  function salesUnit(){ return data.salesUnit === 'g' ? 'g' : 'lb'; }
+  function salesW(g){
+    return salesUnit() === 'g' ? roundNum(g, 1).toLocaleString() + 'g' : roundNum(g / GRAMS_PER_LB, 2).toLocaleString() + ' lb';
+  }
+  function harvestSalesRows(h){
+    const src = data.trimManagerEnabled ? h.logs : data.entries.filter(e => e.harvestId === h.id);
+    const map = {};
+    const keyOf = (strain, bb) => (strain || '') + '\u0000' + (bb ? 1 : 0);
+    const get = (strain, bb) => {
+      const k = keyOf(strain, bb);
+      return map[k] || (map[k] = {key: k, strain: strain || '', bbuds: !!bb, recorded: 0, sold: 0, sales: []});
+    };
+    src.forEach(r => { if(r.grams > 0) get(r.strain, r.bbuds).recorded += r.grams; });
+    (h.sales || []).forEach(sl => { const row = get(sl.strain, sl.bbuds); row.sold += sl.grams; row.sales.push(sl); });
+    return Object.keys(map).map(k => map[k]).sort((a,b) => strainLabel(a.strain).localeCompare(strainLabel(b.strain)) || (a.bbuds === b.bbuds ? 0 : a.bbuds ? 1 : -1));
+  }
+  function salesRowLabel(r){ return strainLabel(r.strain) + (r.bbuds ? ' · B-Buds' : ''); }
+
+  function renderHarvestSales(h){
+    ensureHarvestRecords(h);
+    const rows = harvestSalesRows(h);
+    document.querySelectorAll('#salesUnitSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.unit === salesUnit()));
+    if(salesForm && !rows.some(r => r.key === salesForm.key)) salesForm = null;
+    if(!rows.length){
+      el('harvestSalesList').innerHTML = '<div class="empty">No weight recorded in this harvest yet.</div>';
+      return;
+    }
+    const unitWord = salesUnit() === 'g' ? 'grams' : 'pounds';
+    el('harvestSalesList').innerHTML = rows.map((r, i) => {
+      const remaining = r.recorded - r.sold;
+      const pct = r.recorded > 0 ? Math.max(0, Math.min(100, r.sold / r.recorded * 100)) : 0;
+      const soldOut = r.recorded > 0 && remaining <= 0.05;
+      const over = remaining < -0.5;
+      const remTxt = over ? 'Sold ' + salesW(-remaining) + ' more than recorded'
+        : soldOut ? '✓ Sold out' : 'Remaining ' + salesW(remaining);
+      const formOpen = salesForm && salesForm.key === r.key;
+      const editing = formOpen && salesForm.editId ? r.sales.find(x => x.id === salesForm.editId) : null;
+      const lines = r.sales.slice().sort((a,b) => a.date.localeCompare(b.date)).map(sl => `
+        <div class="sale-line"><span>${escapeHtml(fmtDate(sl.date))} · ${escapeHtml(salesW(sl.grams))}${sl.note ? ' · ' + escapeHtml(sl.note) : ''}</span>
+          <span><button type="button" class="icon-btn" data-act="edit" data-i="${i}" data-id="${escapeHtml(sl.id)}" title="Edit">✏️</button><button type="button" class="icon-btn" data-act="del" data-i="${i}" data-id="${escapeHtml(sl.id)}" title="Delete">🗑️</button></span></div>`).join('');
+      const form = formOpen ? `
+        <div class="sale-form">
+          <div class="row2">
+            <div><label>Weight sold (${unitWord})</label><input type="number" inputmode="decimal" step="any" min="0" id="saleWeight" value="${editing ? (salesUnit() === 'g' ? roundNum(editing.grams, 1) : roundNum(editing.grams / GRAMS_PER_LB, 3)) : ''}"></div>
+            <div><label>Date</label><input type="date" id="saleDate" value="${editing ? editing.date : todayStr()}"></div>
+          </div>
+          <label>Note (optional)</label>
+          <input type="text" id="saleNote" placeholder="Buyer, etc." value="${editing ? escapeHtml(editing.note || '') : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;">
+            <button type="button" class="btn btn-ghost btn-small" data-act="all" data-i="${i}">Sell all remaining</button>
+            <span style="display:flex;gap:6px;"><button type="button" class="btn btn-ghost btn-small" data-act="cancel">Cancel</button><button type="button" class="btn btn-primary btn-small" style="margin-top:0;" data-act="save" data-i="${i}">Save</button></span>
+          </div>
+        </div>` : '';
+      return `
+        <div class="sale-strain">
+          <div class="sale-top"><span class="sale-name">${escapeHtml(salesRowLabel(r))}</span><span class="sale-nums">Sold <b>${escapeHtml(salesW(r.sold))}</b> of ${escapeHtml(salesW(r.recorded))}</span></div>
+          <div class="sale-bar"><i style="width:${pct}%"></i></div>
+          <div class="sale-rem${over ? ' over' : soldOut ? ' done' : ''}">${escapeHtml(remTxt)}</div>
+          ${lines ? `<div style="margin-top:6px;">${lines}</div>` : ''}
+          ${formOpen ? '' : `<div style="text-align:right;margin-top:6px;"><button type="button" class="btn btn-secondary btn-small" data-act="mark" data-i="${i}">+ Mark sold</button></div>`}
+          ${form}
+        </div>`;
+    }).join('');
+  }
+
+  el('salesUnitSeg').addEventListener('click', function(e){
+    const b = e.target.closest('.seg-btn');
+    if(!b || b.dataset.unit === salesUnit()) return;
+    data.salesUnit = b.dataset.unit;
+    save();
+    withOpenHarvest(h => renderHarvestSales(h));
+  });
+  el('harvestSalesList').addEventListener('click', function(e){
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    withOpenHarvest(h => {
+      const rows = harvestSalesRows(h);
+      const r = rows[parseInt(btn.dataset.i, 10)];
+      const act = btn.dataset.act;
+      if(act === 'cancel'){ salesForm = null; renderHarvestSales(h); return; }
+      if(!r) return;
+      if(act === 'mark'){ salesForm = {key: r.key, editId: null}; renderHarvestSales(h); const w = el('saleWeight'); if(w) w.focus(); return; }
+      if(act === 'edit'){ salesForm = {key: r.key, editId: btn.dataset.id}; renderHarvestSales(h); return; }
+      if(act === 'del'){
+        if(!confirm('Delete this sale?')) return;
+        h.sales = h.sales.filter(x => x.id !== btn.dataset.id);
+        save(); renderHarvestSales(h); return;
+      }
+      if(act === 'all'){
+        const editing = salesForm && salesForm.editId ? r.sales.find(x => x.id === salesForm.editId) : null;
+        const left = Math.max(0, r.recorded - r.sold + (editing ? editing.grams : 0));
+        el('saleWeight').value = salesUnit() === 'g' ? roundNum(left, 1) : roundNum(left / GRAMS_PER_LB, 3);
+        return;
+      }
+      if(act === 'save'){
+        const num = parseFloat(el('saleWeight').value);
+        if(!(num > 0)){ alert('Enter the weight sold in ' + (salesUnit() === 'g' ? 'grams' : 'pounds') + '.'); return; }
+        const grams = salesUnit() === 'g' ? roundNum(num, 1) : roundNum(num * GRAMS_PER_LB, 1);
+        const date = el('saleDate').value || todayStr();
+        const note = el('saleNote').value.trim();
+        const editId = salesForm && salesForm.editId;
+        const prior = editId ? ((r.sales.find(x => x.id === editId) || {}).grams || 0) : 0;
+        if(r.recorded - (r.sold - prior + grams) < -0.5 && !confirm('That\'s more than the weight recorded for this strain. Save it anyway?')) return;
+        if(editId){
+          const sale = h.sales.find(x => x.id === editId);
+          if(sale){ sale.grams = grams; sale.date = date; sale.note = note; }
+        } else {
+          h.sales.push({id: uid(), date, strain: r.strain, bbuds: r.bbuds, grams, note});
+        }
+        salesForm = null;
+        save();
+        renderHarvestSales(h);
+      }
+    });
+  });
+
+  function showHarvestSalesReport(){
+    withOpenHarvest(h => {
+      ensureHarvestRecords(h);
+      const rows = harvestSalesRows(h);
+      const title = 'Sales — ' + h.name;
+      const subtitle = 'Weight sold by strain';
+      el('reportTitle').textContent = title;
+      el('reportSubtitle').textContent = subtitle;
+      el('reportSummary').innerHTML = '';
+      const tr = rows.reduce((s,r) => s + r.recorded, 0), ts = rows.reduce((s,r) => s + r.sold, 0);
+      const line = r => {
+        const left = r.recorded - r.sold;
+        return salesW(r.sold) + ' / ' + salesW(r.recorded) + ' · ' + (r.recorded > 0 && left <= 0.05 ? 'sold out' : salesW(Math.max(0, left)) + ' left');
+      };
+      const summaryItems = rows.map(r => ({left: salesRowLabel(r), right: line(r)}));
+      if(rows.length) summaryItems.push({left: 'Total', right: line({recorded: tr, sold: ts}), bold: true});
+      const logItems = [];
+      rows.forEach(r => r.sales.slice().sort((a,b) => a.date.localeCompare(b.date)).forEach(sl => logItems.push({date: sl.date, left: fmtDate(sl.date) + ' · ' + salesRowLabel(r) + (sl.note ? ' · ' + sl.note : ''), right: salesW(sl.grams)})));
+      logItems.sort((a,b) => a.date.localeCompare(b.date));
+      let html = '';
+      if(rows.length){
+        html += `<div class="rpt-day-group"><div class="rpt-day-header"><span>Sales</span></div>
+          ${summaryItems.map(i => `<div class="report-row${i.bold ? ' rpt-totals-total' : ''}"><div><div class="rj">${escapeHtml(i.left)}</div></div><div style="text-align:right;"><div class="ramt">${escapeHtml(i.right)}</div></div></div>`).join('')}</div>`;
+      }
+      if(logItems.length){
+        html += `<div class="rpt-day-group"><div class="rpt-day-header"><span>Sales log</span></div>
+          ${logItems.map(i => `<div class="report-row"><div><div class="rj">${escapeHtml(i.left)}</div></div><div style="text-align:right;"><div class="ramt">${escapeHtml(i.right)}</div></div></div>`).join('')}</div>`;
+      }
+      el('reportRows').innerHTML = html || '<div class="empty">No weight recorded in this harvest yet.</div>';
+      lastReport = {type:'harvest-sales', title, subtitle, summaryItems, logItems};
+      openReportOverlay();
+    });
+  }
+  el('hvRepSales').addEventListener('click', showHarvestSalesReport);
+
   function showHarvestRecordReport(mode){
     withOpenHarvest(h => {
       const title = (mode === 'notes' ? 'Notes — ' : 'Inventories — ') + h.name;
@@ -6951,6 +7135,8 @@
           items: personNames.map(p => ({left: p, right: roundNum(byPerson[p],1).toLocaleString() + 'g'}))
         };
       }) : [{header: 'By Strain', items: [{left: 'No trim log entries to show', right: ''}]}];
+    } else if(lastReport.type === 'harvest-record' || lastReport.type === 'harvest-sales'){
+      sections = [null];   // built in the harvest-record / harvest-sales branches below
     } else {
       if(lastReport.rows.length === 0){
         alert('Generate a report first.');
@@ -6976,6 +7162,15 @@
 
     if(sections.length === 0){
       alert('Generate a report first.');
+      return;
+    }
+
+    if(lastReport.type === 'harvest-sales'){
+      sections = [];
+      if(lastReport.summaryItems.length) sections.push({header: 'Sales', items: lastReport.summaryItems.map(i => ({left: i.left, right: i.right, bold: !!i.bold}))});
+      if(lastReport.logItems.length) sections.push({header: 'Sales log', items: lastReport.logItems.map(i => ({left: i.left, right: i.right}))});
+      if(sections.length === 0){ alert('Nothing to save yet.'); return; }
+      renderSectionsToCanvasAndDownload(lastReport.title, lastReport.subtitle, sections, null, `harvest-sales-${todayStr()}.png`, format);
       return;
     }
 
