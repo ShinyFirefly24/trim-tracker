@@ -1,6 +1,6 @@
 // Trim Tracker service worker: makes the app load offline.
 // Bump CACHE when you publish a new version so devices pick it up.
-const CACHE = 'trim-tracker-v8';
+const CACHE = 'trim-tracker-v9';
 const CORE = ['./', 'index.html', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
@@ -21,7 +21,10 @@ self.addEventListener('fetch', e => {
   if(isPage){
     // Pages: try the network first so updates arrive, fall back to the cached app offline.
     e.respondWith(
-      fetch(req).then(res => {
+      // cache:'no-cache' makes the browser re-check with the server instead of
+      // reusing its own saved copy (GitHub Pages lets browsers keep files for
+      // ~10 minutes), so a fresh upload shows up on the next open.
+      fetch(req, {cache: 'no-cache'}).then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put('index.html', copy));
         return res;

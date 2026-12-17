@@ -1567,7 +1567,11 @@
       </div>
 
       <div id="timerSection" style="display:none;margin-top:10px;">
-        <div class="timer-box">
+        <div class="timer-box" id="timerElsewhere" style="display:none;">
+          <div class="timer-hint" id="timerElsewhereText" style="margin:0 0 8px;"></div>
+          <button type="button" class="btn btn-secondary" id="timerGoDay" style="width:100%;margin-top:0;">Go to that day</button>
+        </div>
+        <div class="timer-box" id="timerBox">
           <div class="timer-display" id="timerDisplay">00:00:00</div>
           <div class="timer-hint">Use the timer, or just type hours above — no need for both</div>
           <button type="button" class="btn btn-secondary" id="timerToggle" style="width:100%;margin-top:8px;">▶ Start Timer</button>
@@ -4472,6 +4476,7 @@
 
   function setTimerButtonState(){
     updateClockJump();
+    applyTimerView();
     const btn = el('timerToggle');
     if(data.activeTimer && data.activeTimer.runningSince){
       btn.textContent = '⏹ Stop Timer';
@@ -4483,6 +4488,37 @@
       btn.classList.add('btn-secondary');
     }
   }
+
+  // The personal timer belongs to the day it was started on. On any other
+  // date it isn't shown (and can't be used); going back to that day brings
+  // it back, still running.
+  function timerDayMatches(){
+    const at = data.activeTimer;
+    if(!at) return true;
+    if(!at.date) at.date = todayStr();
+    return at.date === (el('f-date').value || todayStr());
+  }
+  function applyTimerView(){
+    const at = data.activeTimer;
+    const here = timerDayMatches();
+    el('timerBox').style.display = (here && !editingId) ? '' : 'none';
+    const showNote = !!at && !here && !editingId;
+    el('timerElsewhere').style.display = showNote ? '' : 'none';
+    if(showNote){
+      el('timerElsewhereText').textContent = (at.runningSince ? 'A timer is running for ' : 'A paused timer is saved for ') + fmtDate(at.date) + '.';
+    }
+  }
+  function goToTimerDay(){
+    const at = data.activeTimer;
+    if(!at || !at.date) return;
+    el('f-date').value = at.date;
+    if(!editingTrimLogId) el('tm-date').value = at.date;
+    if(data.trimManagerEnabled) renderTrimDayEntries();
+    applyTimerView();
+  }
+  el('timerGoDay').addEventListener('click', goToTimerDay);
+  el('f-date').addEventListener('change', applyTimerView);
+  setInterval(applyTimerView, 1000);
 
   function resumeTimerIfActive(){
     if(data.activeTimer){
@@ -4519,7 +4555,8 @@
           accumulatedMs: 0,
           runningSince: Date.now(),
           job: el('f-job').value,
-          strain: el('f-strain').value || ''
+          strain: el('f-strain').value || '',
+          date: el('f-date').value || todayStr()
         };
       } else {
         data.activeTimer.runningSince = Date.now();
@@ -4907,7 +4944,9 @@
     const editingEntryNow = editingId ? data.entries.find(e2 => e2.id === editingId) : null;
     const strain = kind === 'piece' ? (el('f-strain').value || '') : (kind === 'hourly' && editingEntryNow ? (editingEntryNow.strain || '') : '');
     const bbuds = kind === 'piece' && getBbuds('f-bbuds');
-    const hours = kind === 'hourly' ? (data.activeTimer ? Math.ceil(currentTimerElapsedMs() / 3600000 * 100 - 1e-9) / 100 : Math.ceil((parseFloat(el('f-hours').value) || 0) * 100 - 1e-9) / 100) : 0;
+    // The timer only counts for the day it was started on, and never while editing an old entry.
+    const usedTimer = kind === 'hourly' && !!data.activeTimer && !editingId && timerDayMatches();
+    const hours = kind === 'hourly' ? (usedTimer ? Math.ceil(currentTimerElapsedMs() / 3600000 * 100 - 1e-9) / 100 : Math.ceil((parseFloat(el('f-hours').value) || 0) * 100 - 1e-9) / 100) : 0;
     const amount = kind === 'expense' ? (parseFloat(el('f-amount').value) || 0) : 0;
     const description = kind === 'expense' ? (el('f-description').value || '') : '';
     const categories = currentCategoryValues();
@@ -4948,7 +4987,7 @@
       syncCrewRowForEntry(newEntry, true);
     }
 
-    if(kind === 'hourly' && data.activeTimer){
+    if(usedTimer){
       data.activeTimer = null;
       stopTimerInterval();
       el('timerDisplay').textContent = '00:00:00';
@@ -8099,6 +8138,8 @@
   function tsAbsorbPersonalTimer(){
     if(!data.trimManagerEnabled || !data.activeTimer) return;
     const at = data.activeTimer;
+    // A timer from a different day than the sheet stays where it is.
+    if(at.date && at.date !== (tsState().date || todayStr())) return;
     const ms = currentTimerElapsedMs();
     const wasRunning = !!at.runningSince;
     const t = tsState();
@@ -8131,6 +8172,7 @@
         updateWhoView();
       }
       resumeTimerIfActive();
+      goToTimerDay();
       setTimeout(function(){
         const sec = el('timerSection');
         if(sec) sec.scrollIntoView({behavior:'smooth', block:'center'});
